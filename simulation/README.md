@@ -36,3 +36,6 @@ For aerial survey simulation, see the [SAM drone simulator guide](../docs/SAM_Dr
 Build it with `make drone-build`, then start it in the background with
 `make drone-run`. After **Drone ready**, open the Gazebo window with
 `make drone-gui` in a separate terminal.
+
+For the Wild Thumper ground rover, see the
+[standalone rover simulator guide](docs/USING_THE_SIM.md#standalone-wild-thumper-rover).

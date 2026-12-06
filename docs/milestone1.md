@@ -1614,3 +1614,13 @@ world and all 26 tag textures passed placement and decoding checks. In a
 separate SITL flight at 5 m above takeoff, the downward camera decoded the
 resized Dodge gate tags and both tower IDs (24 and 25). All 64 existing simulator
 tests passed. Evidence is in ignored `simulation/logs/drone-sitl/tower-marker-check/`.
+
+## Standalone Wild Thumper simulator
+
+The Wild Thumper image passed Gazebo SDF validation and started with the
+RTX 4050 as the OpenGL renderer. Its readiness check observed advancing
+Gazebo physics, an ArduPilot ground-rover heartbeat, and a fresh GPS fix.
+BlueBoat rejected a launch while the rover held the shared simulator ports.
+Evidence is in ignored `simulation/logs/rover-sitl/20261206T185606Z-kOpPIC/`.
+This check covers simulator startup and the port guard. Use an external MAVLink
+ground station for the standalone rover.

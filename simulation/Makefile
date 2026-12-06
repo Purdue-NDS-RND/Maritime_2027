@@ -59,3 +59,7 @@ drone-build drone-run drone-down drone-logs drone-gui drone-console drone-valida
 
 drone-camera:
 	./drone/run.sh camera $(if $(MARKER_ID),--expect "$(MARKER_ID)")
+
+.PHONY: rover-build rover-run rover-down rover-logs
+rover-build rover-run rover-down rover-logs:
+	./rover/run.sh $(patsubst rover-%,%,$@)

@@ -48,9 +48,8 @@ configure_vehicle_graphics() {
     select_simulation_gpu "$image" "$directory/compose.nvidia.yaml" || return
     if [[ $SIM_GPU_RESOLVED == mesa ]]; then
         if [[ -d /dev/dri ]]; then
-            export VIDEO_GID=${VIDEO_GID:-$(getent group video | cut -d: -f3 || true)}
             export RENDER_GID=${RENDER_GID:-$(getent group render | cut -d: -f3 || true)}
-            VIDEO_GID=${VIDEO_GID:-$HOST_GID}
+            RENDER_GID=${RENDER_GID:-${VIDEO_GID:-$(getent group video | cut -d: -f3 || true)}}
             RENDER_GID=${RENDER_GID:-$HOST_GID}
             compose_files+=(-f "$directory/compose.gpu.yaml")
         else

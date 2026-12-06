@@ -446,3 +446,26 @@ The standalone Iris simulator runs the full competition course with ground
 ArUco tags and roof tags on the Evade towers. See the
 [SAM drone simulator guide](../../docs/SAM_Drone_Sim_Usage.md) for startup,
 flight controls, marker sizes and camera topics.
+
+## Standalone Wild Thumper rover
+
+From `simulation/` on the graphical desktop:
+
+```bash
+make rover-build
+make rover-run
+make rover-logs
+make rover-down
+```
+
+Build the BlueBoat base image with `make build` first if it is missing.
+`make rover-run` opens Gazebo on the flat Wild Thumper course and starts
+ArduPilot Rover SITL. It prefers NVIDIA when the Docker runtime probe succeeds.
+Use `SIM_GPU=mesa make rover-run` for Mesa graphics,
+`SOFTWARE_RENDERING=1 make rover-run` for CPU rendering, or
+`ROVER_HEADLESS=1 make rover-run` to start without the GUI.
+
+The rover and BlueBoat use the same host physics and MAVLink ports. Stop one
+before starting the other. The rover publishes MAVLink on UDP 14550 and 14551
+and writes each run under `logs/rover-sitl/`. Use an external MAVLink ground
+station for this standalone simulator.

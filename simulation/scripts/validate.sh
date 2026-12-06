@@ -10,6 +10,7 @@ scripts=(scripts/run.sh scripts/validate.sh scripts/smoke.sh scripts/gazebo_sens
 bash -n "${scripts[@]}"
 bash -n scripts/run-menu.sh
 bash -n scripts/select-gpu.sh scripts/install-nvidia-container-toolkit.sh
+bash -n rover/run.sh
 for script in "${scripts[@]}" scripts/smoke-test.py scripts/teleop_wasd.py; do
     [[ -x $script ]] || { echo "ERROR: $script is not executable" >&2; exit 1; }
 done
@@ -22,7 +23,7 @@ python_sources=(
     scripts/alignment_report.py scripts/footprint.py scripts/evaluate_run.py scripts/calibrate.py
     scripts/calibration_report.py scripts/make_course.py scripts/survey_runner.py scripts/survey_evaluation.py tests/test_scene_export.py tests/test_evaluator.py tests/test_ordered_requirements.py
     scripts/calibration_result.py tests/test_calibration.py
-    tests/test_scenario_rendering.py tests/test_competition.py
+    tests/test_scenario_rendering.py tests/test_competition.py rover/start.py rover/probe.py
 )
 PYTHONPYCACHEPREFIX="$tmp_dir/pycache" python3 -m py_compile "${python_sources[@]}"
 
@@ -131,6 +132,10 @@ PY
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     XAUTH_FILE=/dev/null DISPLAY=:0 HOST_UID=$(id -u) HOST_GID=$(id -g) \
         docker compose -f container/compose.yaml config --quiet
+    ROVER_RUN_DIR="$tmp_dir" RENDER_GID=$(id -g) \
+        docker compose -f rover/compose.yaml -f rover/compose.gpu.yaml config --quiet
+    ROVER_RUN_DIR="$tmp_dir" \
+        docker compose -f rover/compose.yaml -f rover/compose.nvidia.yaml config --quiet
     if docker image inspect "${SIM_IMAGE:-maritime-sim:latest}" >/dev/null 2>&1; then
         for scenario in one gate multi repeated_red slalom competition competition-random gate-calm gate-normal gate-harsh; do
             cp "$tmp_dir/$scenario.sdf" "$tmp_dir/$scenario-resolved.sdf"
