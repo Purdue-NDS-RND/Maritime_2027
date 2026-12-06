@@ -75,13 +75,14 @@ make drone-camera MARKER_ID=0
 ```
 
 Omit `MARKER_ID` to save the next frame and print any IDs detected. You can
-request IDs 24 or 25 when flying over the corresponding tower.
+request IDs 24 or 25 over the corresponding tower, or ID 26 over the drop target.
+To check the smaller takeoff tag, hover at about 1.5 m and use `MARKER_ID=1`.
 
 ### 5. Land and stop
 
 Enter `mode land` in the flight console and wait for the Iris to land and disarm.
 Then run `make drone-down` in Terminal 1. Landing uses ArduCopter's ordinary LAND mode.
-The takeoff tag is available as a visual reference.
+The two takeoff tags are available as visual references.
 
 ## Course layout and marker sizes
 
@@ -92,14 +93,23 @@ tags. Both Evade detector (LiDAR) towers carry tags centered on their roofs.
 
 | ArUco ID | Location | Square including white margin | Black-bordered tag |
 | --- | --- | ---: | ---: |
-| 0 | Takeoff at the world origin | 2.00 m | 1.50 m |
-| 1–23 | Buoy positions in course-file order | 0.48 m | 0.36 m |
+| 0 | North side of the takeoff platform | Shared 0.6096 m platform | 0.30 m |
+| 1 | South side of the takeoff platform | Shared 0.6096 m platform | 0.10 m |
+| 2–23 | Second through 23rd buoy positions in course-file order | 0.48 m | 0.36 m |
 | 24 | Left Evade tower roof | 0.48 m | 0.36 m |
 | 25 | Right Evade tower roof | 0.48 m | 0.36 m |
+| 26 | Center of the drop target | 1.20 m | 0.90 m |
+| 27 | First buoy in course-file order | 0.48 m | 0.36 m |
+
+The white takeoff platform is centered at the world origin. The upper and
+lower tags are centered across its width, with their top edges 50 mm and
+400 mm from the north edge. Both tag patterns and their orientation match
+the reference layout.
 
 The markers use OpenCV's `DICT_4X4_50` dictionary. The course squares match
 the simulated buoy's 0.48 m diameter. The tower roofs are 1.50 m above the
-ground.
+ground. The drop target uses the course's `launch_target` pad. An amber ring
+on top marks the drop zone around the centered ArUco tag.
 
 ## Camera data and logs
 

@@ -1615,6 +1615,17 @@ separate SITL flight at 5 m above takeoff, the downward camera decoded the
 resized Dodge gate tags and both tower IDs (24 and 25). All 64 existing simulator
 tests passed. Evidence is in ignored `simulation/logs/drone-sitl/tower-marker-check/`.
 
+The drop pad carries ArUco ID 26 inside an amber ring. In a separate Iris
+SITL flight, the downward camera decoded ID 26 at about 5 m above takeoff
+and captured the complete ring. The Iris then landed and disarmed. Evidence
+is in ignored `simulation/logs/drone-sitl/20261206T190855Z-ozW34c/`.
+
+The 609.6 mm square takeoff platform carries a 300 mm tag (ID 0) and a
+100 mm tag (ID 1). The generated tag patterns and orientation match the
+supplied layout cell for cell. The first course buoy now carries ID 27.
+The simulated camera decoded both takeoff tags at about 1.4 m above takeoff.
+Evidence is in ignored `simulation/logs/takeoff-platform-check/20261206T194716Z-1A80ZR/`.
+
 ## Standalone Wild Thumper simulator
 
 The Wild Thumper image passed Gazebo SDF validation and started with the
