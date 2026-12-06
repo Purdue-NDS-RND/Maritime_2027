@@ -3,7 +3,8 @@ set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export HOST_UID=$(id -u) HOST_GID=$(id -g)
 export ROVER_RUN_DIR="$PWD/logs/rover-sitl"
-compose=(docker compose -f rover/compose.yaml)
+compose_files=(-f rover/compose.yaml)
+compose=(docker compose "${compose_files[@]}")
 case "${1:-run}" in
     build) ../scripts/with-build-provenance.sh "${compose[@]}" build ;;
     down) "${compose[@]}" down ;;
@@ -23,7 +24,11 @@ case "${1:-run}" in
         mkdir -p "$ROVER_RUN_DIR"
         export ROVER_RUN_DIR=$(mktemp -d "$ROVER_RUN_DIR/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
         printf '%s\n' "$ROVER_RUN_DIR" > logs/rover-sitl/latest-run.txt
-        if [[ -n ${XAUTHORITY:-} && -f $XAUTHORITY ]]; then export ROVER_XAUTH=$XAUTHORITY; fi
+        xauth_file=${XAUTHORITY:-$HOME/.Xauthority}
+        if [[ -f $xauth_file ]]; then export ROVER_XAUTH=$xauth_file; fi
+        source scripts/select-gpu.sh
+        configure_vehicle_graphics rover maritime-rover-sitl:latest
+        compose=(docker compose "${compose_files[@]}")
         "${compose[@]}" up -d --no-build
         container=$("${compose[@]}" ps -q rover)
         for _ in {1..125}; do

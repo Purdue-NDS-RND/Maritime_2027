@@ -268,6 +268,10 @@ make rover-smoke                  # real boat HTTP app must be running on 8091
 make rover-down
 ```
 
+The rover launcher prefers NVIDIA when the Docker runtime probe succeeds and
+uses Mesa graphics when available. Use `SIM_GPU=mesa make rover-run` for Mesa
+or `SOFTWARE_RENDERING=1 make rover-run` for CPU rendering.
+
 `maritime-rover-sitl:latest` derives from `maritime-sim:latest` and verifies
 ArduPilot `1511f27194f1dcc3728270883047bdf022b3fd53` (Rover 4.7.0),
 ArduPilot Gazebo plugin `082a0fe231f6e63bc8d1598f1cba461d9e2ea7f5`, and
