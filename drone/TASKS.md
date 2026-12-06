@@ -399,4 +399,12 @@ Use the IDs in commits and discussions. Check a task only when its acceptance ev
 exists; describe important limits in its owning topic. Record unresolved numerical
 thresholds explicitly rather than inventing successful accuracy or performance figures.
 
+### Iris course replay (2026-12-06)
+
+- SP-04/SP-08/SP-10: the [Iris course GPS check](../simulation/README.md#iris-drone-and-gps-raycast)
+  feeds generated pixels into the existing replay and scores against the course target
+  coordinates. The scripted case covers all 23 ground markers. The live variant uses
+  Gazebo camera headers and model poses. Hardware clocks and MAVROS pose normalization
+  remain separate acceptance work.
+
 

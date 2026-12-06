@@ -46,3 +46,14 @@ down:
 
 logs:
 	docker compose -f container/compose.yaml logs -f
+
+.PHONY: drone-build drone-run drone-down drone-logs drone-gui drone-console drone-camera drone-validate
+drone-build drone-run drone-down drone-logs drone-gui drone-console drone-validate:
+	./drone/run.sh $(patsubst drone-%,%,$@)
+
+drone-camera:
+	./drone/run.sh camera $(if $(MARKER_ID),--expect "$(MARKER_ID)")
+
+.PHONY: drone-raycast-build drone-raycast-demo drone-raycast-live
+drone-raycast-build drone-raycast-demo drone-raycast-live:
+	./drone/run.sh $(patsubst drone-%,%,$@)

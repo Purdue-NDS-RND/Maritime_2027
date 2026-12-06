@@ -15,6 +15,12 @@ The deployed sensor direction remains fixed Arducam IMX519 + ordinary GNSS, with
 
 ## Setup and deterministic demonstrations
 
+To exercise the pipeline with the Iris competition course, run the
+[Iris GPS raycast checks](../simulation/README.md#iris-drone-and-gps-raycast).
+They feed generated detection centres into this same replay and export known and
+estimated GPS coordinates for comparison. The Docker runner supports scripted
+viewpoints or timestamps and poses recorded from the standalone Iris simulator.
+
 Run from the repository root. Python 3.10 and 3.12 on Linux x86_64 are exercised.
 Requirements select explicit Python 3.10 pins for host ROS/GI environments and retain
 the existing pins on Python >=3.11. The user's captured Argus/ROS bag is runtime evidence;

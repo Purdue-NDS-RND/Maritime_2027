@@ -204,6 +204,20 @@ on the real boat. Subsequent experiments introduce survey/GPS errors and buoy
 movement, evaluate clearance limits, and compare with physical route following.
 The retained BlueBoat dynamics are not calibrated competition-boat dynamics.
 
+## Standalone Iris survey simulator
+
+The [SAM guide](SAM_Drone_Sim_Usage.md) and the standalone Iris Docker stack
+were copied from `main` at `901c09b`. They retain the 26-tag course, camera-free
+boat milestone boundaries and separate drone MAVLink endpoint. The original
+Iris hover, marker, landing and rendering evidence is scoped in the SAM guide.
+
+The [Iris GPS raycast check](../simulation/README.md#iris-drone-and-gps-raycast)
+uses 23 ground-plane targets from that course and simulated pixel detections.
+The scripted check produced 195 observations across 69 frames, covering all 23
+target coordinates with zero reported horizontal error under the ideal model.
+The Gazebo clock and pose import path is exercised with a portable fixture.
+This replay does not qualify the physical sensors or the MAVROS pose adapter.
+
 ## Implementation and reproduction
 
 ### Current mission workflow
