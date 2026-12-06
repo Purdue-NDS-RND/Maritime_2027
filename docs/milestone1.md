@@ -187,6 +187,12 @@ Validation: 160 drone tests and 11 GCS workspace tests pass. The normal analytic
 test produced 4 reports/12 observations; complete state loss produced zero observations.
 Native ROS/bag tests and physical sensing remain unexecuted; boat acceptance is unchanged.
 
+The 2026-12-06 drone timing update adds an opt-in IMX519 bench clock mapping for
+recorded replay. All 524 archived frames mapped in order and agreed with their LED
+states. Portable replay tests exercise pose lookup at the corrected timestamp.
+Joint camera/MAVROS timing and measured raycast accuracy remain open.
+See [recorded timing setup](../drone/README.md#imx519-led-timing-for-recorded-replay).
+
 The Python 3.10 host install blocker is corrected with version-selected dependency
 pins and portable timestamp/checksum handling. Both Python 3.10 and 3.12 pass 161
 drone tests; 11 GCS workspace tests pass on 3.10. Analytic/delay/loss and camera dry-run

@@ -55,6 +55,7 @@ class GstCamera:
             raise Unavailable("gstreamer_gi_unavailable: install host GStreamer/GI and use its compatible system Python") from exc
         self.gst, self.video, self.settings = Gst, GstVideo, settings
         self.pipeline, self.sink = None, None
+        self.clock, self.base_time_ns = None, None
         self.last_pts = -1
         Gst.init(None)
         required = ("nvarguscamerasrc", "nvvidconv", "appsink") if settings.adapter == "argus" else ("videotestsrc", "appsink")
@@ -90,10 +91,23 @@ class GstCamera:
             raise Unavailable("camera_closed")
         self.check_bus()
         sample = self.sink.emit("try-pull-sample", round(self.settings.read_timeout_s*self.gst.SECOND))
+        arrival_mono_before = time.monotonic_ns()
         arrival_unix, arrival_monotonic = time.time_ns(), time.monotonic_ns()
         self.check_bus()
         if sample is None:
             raise Unavailable("camera_read_timeout")
+        clock, base_time_ns = self.pipeline.get_clock(), int(self.pipeline.get_base_time())
+        if clock is None or base_time_ns == self.gst.CLOCK_TIME_NONE:
+            raise Unavailable("camera_pipeline_clock_unavailable")
+        if self.clock is None:
+            self.clock, self.base_time_ns = clock, base_time_ns
+        if clock != self.clock or base_time_ns != self.base_time_ns:
+            raise Unavailable("camera_clock_reset_requires_new_session")
+        host_before_ns = time.monotonic_ns()
+        gst_ns = int(clock.get_time())
+        host_after_ns = time.monotonic_ns()
+        if gst_ns == self.gst.CLOCK_TIME_NONE:
+            raise Unavailable("camera_pipeline_clock_unavailable")
         buffer, caps = sample.get_buffer(), sample.get_caps()
         info = self.video.VideoInfo.new_from_caps(caps)
         structure = caps.get_structure(0)
@@ -121,7 +135,10 @@ class GstCamera:
         self.last_pts = running
         duration = None if buffer.duration == self.gst.CLOCK_TIME_NONE else int(buffer.duration)
         return image, dict(stamp_ns=running, buffer_pts_ns=int(pts), duration_ns=duration,
-                           pipeline_base_time_ns=int(self.pipeline.get_base_time()),
+                           pipeline_base_time_ns=base_time_ns,
+                           gst_minus_host_low_ns=gst_ns-host_after_ns,
+                           gst_minus_host_high_ns=gst_ns-host_before_ns,
+                           arrival_monotonic_before_ns=arrival_mono_before,
                            arrival_unix_ns=arrival_unix, arrival_monotonic_ns=arrival_monotonic,
                            negotiated_size=[info.width, info.height], negotiated_fps=f"{info.fps_n}/{info.fps_d}")
 

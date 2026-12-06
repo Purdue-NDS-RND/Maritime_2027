@@ -246,7 +246,8 @@ provide a Jetson driver/Argus stack or imply a successful image build.
 
 The backend uses GI/appsink directly instead of OpenCV VideoCapture, preserving buffer
 PTS/running time, duration, negotiated caps and host arrival times while respecting row
-stride. Each run gets a distinct source-clock ID. ROS image headers carry host arrival
+stride. Each run gets a distinct source-clock ID. Frame records include GStreamer-to-host
+monotonic clock brackets and a host UTC anchor sampled at pull. ROS image headers carry host arrival
 time and explicitly matching metadata; they are **not verified exposure timestamps**.
 `detections_to_frame` pairs an exact capture metadata record and restores its source PTS
 instead of overwriting it with the detection header. Never pair with the latest metadata.
@@ -258,8 +259,8 @@ directly on these BGR pixels using the existing local-weights adapter. The geolo
 configuration must describe the same effective camera model and measured mount/uncertainty.
 
 PTS is not automatically UTC, exposure midpoint or IMU time. The capture metadata retains
-`stamp_semantics=gstreamer_running_time_unverified`; processing rejects it until SP-06
-establishes clock mapping, exposure semantics/delay and rolling-shutter error treatment.
+`stamp_semantics=gstreamer_running_time_unverified`. The recorded bench mapping below
+can estimate an exposure time for development. SP-06 remains open for hardware operation.
 Actual exposure/gain and rolling-shutter readout remain unknown. No GPS output, guessed
 mount/covariance or synthetic camera is substituted after hardware failure. Explicit
 `--adapter videotest --calibration none --width 640 --height 480 --fps 10` is available
@@ -271,6 +272,47 @@ Primary control/runtime references:
 [GStreamer appsink](https://gstreamer.freedesktop.org/documentation/app/appsink.html).
 The product listing was not retrievable during review; no additional SKU compatibility
 or field-of-view claim is inferred from it.
+
+### IMX519 LED timing for recorded replay
+
+Both replay paths can opt into the GPIO LED bench estimate for one camera capture clock.
+The mapper adds the GStreamer base time to running-time PTS, uses the per-frame clock
+bracket to convert to Jetson monotonic time, subtracts **68.261182 ms**, then uses the
+recorded host clock anchor to express the estimate in UTC. Pose lookup uses this estimate.
+Raw PTS, the ROS image header and the exposure verification flag keep their original meaning.
+
+Use the same IMX519/Jetson and validated capture settings before transferring the estimate
+to a joint run. The LED setup negotiated 3840×2160 at 17 fps in sensor mode 1, produced
+rectified 1280×720 output, requested 1 ms shutter and pulled at a requested 5 Hz. The
+existing `imx519_bench.json` defaults to 2 Hz. For the same request rate pass
+`--publish-hz 5`. The LED experiment bracketed the GPIO command. The physical light
+transition, per-frame exposure jitter and rolling-shutter timing still need measurement.
+[Fit and validation data](https://github.com/Purdue-NDS-RND/maritime-capture-data/blob/48d8204ccd6fccb97d4279a9e6635f4b95782a77/maritime-led-timing-20261206T184608Z.zip)
+
+For an assembled normalized session, set `source_mode` to `recorded` and add this
+entry under `clocks`. Replace the clock key and base time with the unchanged values from
+that capture's frame metadata. Set `pose_clock_verified` only after checking that the
+normalized pose timestamps use the same host UTC epoch. Supply separately justified
+positive uncertainty assumptions for frame-to-frame error and bias shared across frames.
+The numbers below are examples for sensitivity testing, in seconds.
+
+```json
+"gstreamer_capture_example": {
+  "model": "imx519_gpio_led_bench",
+  "pipeline_base_time_ns": 749700873983,
+  "pose_clock_verified": true,
+  "mapping_id": "imu-camera-joint-bench-example",
+  "independent_sigma_s": 0.02,
+  "shared_sigma_s": 0.03
+}
+```
+
+Replay with `maritime_perception.replay` or `maritime_perception.async_test` using the
+commands below. Inspect the `gpio_led_bench_exposure_estimate` timing diagnostic and
+check the pose rejects. The mapper requires clock samples and matching capture metadata.
+Older recordings made without the GStreamer clock bracket need a new capture to use it.
+Replay still requires normalized pose records, labelled or detected pixels, and measured
+geometry to produce a usable observation.
 
 ## Asynchronous testing and ROS 2 bags
 
@@ -596,6 +638,15 @@ coordinates, and record the lit camera and navigation together. Build normalized
 Compare accepted projections and rejection reasons with the measured reference before
 a live normalized transport trial. This follow-up establishes source acquisition and
 export, with physical geolocation acceptance still pending.
+
+For the current pose adapter handoff, use
+[Student B's pose adapter guide](../docs/Maritime_Student_B_Pose_Adapter_Guide.pdf)
+and the two bags in `nav-check-20261203.tar.gz`. The adapter can start offline with
+`/mavros/local_position/odom`. Validate the parent/child frames and clock, rotate the
+body-frame velocity into ENU, track continuous epochs, and reject lookups across a reset
+or reconnect. All-zero pose covariance means unavailable. For the first joint capture,
+record odometry and camera metadata together, measure the camera mount and target plane,
+and score the replay against independently measured target marks.
 
 ## IMU input and navigation integration
 

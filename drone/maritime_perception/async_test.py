@@ -53,7 +53,7 @@ class AsyncRunner:
                 if not added:
                     self.counts["accepted_states"] += 1
             elif kind == "frame":
-                stamp, _ = self.pipeline.clock.at(data["stamp_ns"], data["clock_id"])
+                stamp, _ = self.pipeline.clock.at_frame(data)
                 frame_id = data.get("id")
                 if not isinstance(frame_id, str) or not frame_id:
                     raise Unavailable("invalid_frame_id")
@@ -156,7 +156,8 @@ def arrival_schedule(session, *, frame_delay_ms=20., state_delay_ms=80., jitter_
     session = Path(session)
     settings = load_json(session/"config.json")
     from .timing import ClockMapper
-    mapper, rng, events, counts = ClockMapper(settings["clocks"]), random.Random(seed), [], Counter()
+    mapper = ClockMapper(settings["clocks"], source_mode=settings["source_mode"])
+    rng, events, counts = random.Random(seed), [], Counter()
     with (session/"measurements.jsonl").open() as stream:
         for index, raw in enumerate(stream):
             event = json.loads(raw)
@@ -166,7 +167,7 @@ def arrival_schedule(session, *, frame_delay_ms=20., state_delay_ms=80., jitter_
             if divisor and counts[kind] % divisor == 0:
                 continue
             if kind == "frame":
-                stamp, _ = mapper.at(data["stamp_ns"], data["clock_id"])
+                stamp, _ = mapper.at_frame(data)
                 delay = frame_delay_ms
             elif kind in ("vehicle_state", "imu_state"):
                 stamp = data["stamp_ns"] if kind == "vehicle_state" else data["navigation"]["stamp_ns"]

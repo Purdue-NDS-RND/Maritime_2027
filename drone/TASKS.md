@@ -382,6 +382,19 @@ topic/profile and source-monitor replay. Native endpoint/runtime acceptance stay
   Run measured replay and inspect acceptance and rejection evidence before delayed
   and live normalized transport trials. Physical acceptance remains open.
 
+### IMX519 LED bench timing (2026-12-06)
+
+- SP-06: the recorded-replay clock mapping applies the 68.3 ms camera-side bench
+  correction. The fit and validation runs each contributed 34 LED transitions. The
+  validation run agreed with the fit correction on all 34. Optical edge delay, per-frame
+  residual jitter, rolling shutter and joint camera/MAVROS sync remain unmeasured.
+- SP-09/SP-41/SP-42: Student B can build the raw MAVROS pose adapter from the navigation
+  and reset bags. Verify pose clock, fixed ENU origin, heading and height, reset handling
+  and the sample/shared uncertainty model before emitting accepted states.
+- SP-44: record camera and pose in one joint run. Replay annotated targets with the
+  measured mount and plane, and assess sensitivity to pose-time shifts of ±20 and ±50 ms.
+  See [recorded timing setup](README.md#imx519-led-timing-for-recorded-replay).
+
 Use the IDs in commits and discussions. Check a task only when its acceptance evidence
 exists; describe important limits in its owning topic. Record unresolved numerical
 thresholds explicitly rather than inventing successful accuracy or performance figures.

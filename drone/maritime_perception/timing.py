@@ -5,25 +5,44 @@ from dataclasses import replace
 import numpy as np
 from scipy.spatial.transform import Rotation, Slerp
 
+from .camera_timing import IMX519_LED_BENCH, gpio_led_bench_stamp
 from .contracts import PoseEstimate
 from .validation import Unavailable, finite_nonnegative, root_cov, timestamp
 
 
 class ClockMapper:
-    def __init__(self, mappings):
+    def __init__(self, mappings, *, source_mode=None):
         self.mappings = mappings
-        for item in mappings.values():
-            timestamp(item["reference_ns"])
-            if not np.isfinite(item["drift_ppm"]) or abs(item["drift_ppm"]) > 1000:
-                raise Unavailable("invalid_clock_drift")
-            finite_nonnegative(item["independent_sigma_s"], "clock_sigma")
-            finite_nonnegative(item["shared_sigma_s"], "clock_sigma")
+        for clock_id, item in mappings.items():
+            independent = finite_nonnegative(item["independent_sigma_s"], "clock_sigma")
+            shared = finite_nonnegative(item["shared_sigma_s"], "clock_sigma")
+            if item.get("model") == IMX519_LED_BENCH:
+                if source_mode != "recorded" or not clock_id.startswith("gstreamer_capture_"):
+                    raise Unavailable("gpio_led_bench_requires_recorded_camera_session")
+                if item.get("pose_clock_verified") is not True:
+                    raise Unavailable("gpio_led_bench_pose_clock_unverified")
+                if independent == 0 or shared == 0 or not item.get("mapping_id"):
+                    raise Unavailable("gpio_led_bench_uncertainty_required")
+                timestamp(item["pipeline_base_time_ns"])
+            else:
+                timestamp(item["reference_ns"])
+                if not np.isfinite(item["drift_ppm"]) or abs(item["drift_ppm"]) > 1000:
+                    raise Unavailable("invalid_clock_drift")
+
+    def at_frame(self, frame):
+        clock_id = frame["clock_id"]
+        item = self.mappings.get(clock_id)
+        if item is not None and item.get("model") == IMX519_LED_BENCH:
+            return gpio_led_bench_stamp(frame, item["pipeline_base_time_ns"]), item
+        return self.at(frame["stamp_ns"], clock_id)
 
     def at(self, stamp_ns, clock_id):
         timestamp(stamp_ns)
         if clock_id not in self.mappings:
             raise Unavailable("unmapped_clock")
         item = self.mappings[clock_id]
+        if item.get("model") == IMX519_LED_BENCH:
+            raise Unavailable("gpio_led_bench_frame_metadata_required")
         mapped = stamp_ns + int(item["offset_ns"]) + round((stamp_ns-item["reference_ns"])*item["drift_ppm"]*1e-6)
         return timestamp(mapped), item
 
