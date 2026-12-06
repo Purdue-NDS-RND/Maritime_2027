@@ -130,6 +130,10 @@ if ! flock -n 9; then
     echo "ERROR: another simulation launcher owns this project; use make down before starting a new run." >&2
     exit 1
 fi
+if [[ $action == up ]] && docker ps --format '{{.Names}}' | grep -q '^maritime-rover-sitl-rover-'; then
+    echo "ERROR: Wild Thumper is using the simulator ports; use make rover-down before boat startup." >&2
+    exit 1
+fi
 for existing_container in ardupilot-blueboat-sim; do
     if docker container inspect "$existing_container" >/dev/null 2>&1; then
         echo "ERROR: existing project container $existing_container would be replaced; use make down first." >&2
