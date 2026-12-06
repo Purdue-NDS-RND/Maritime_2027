@@ -39,6 +39,12 @@ make drone-gui
 Open **Image Display** in Gazebo and select `/iris/down_camera/image` to see the
 Iris camera feed.
 
+Start the simulator with `make drone-run` to use automatic graphics selection.
+It prefers NVIDIA when the Docker runtime probe succeeds and uses Mesa graphics
+when available. To select a renderer explicitly, run
+`SIM_GPU=nvidia make drone-run` or `SIM_GPU=mesa make drone-run` in Terminal 1.
+`SOFTWARE_RENDERING=1 make drone-run` is available for CPU rendering.
+
 ### 3. Fly from Terminal 3
 
 Open a separate terminal in the repository root.
@@ -103,8 +109,12 @@ host port.
 
 - `/iris/down_camera/image` publishes 1280 × 960 RGB at 15 Hz in Gazebo
   simulation time.
-- `/iris/down_camera/camera_info` publishes the camera intrinsics. The fixed
-  camera has a 90° horizontal field of view.
+- `/iris/down_camera/camera_info` publishes the camera intrinsics. The simulated
+  camera matches the [Arducam B0449's](https://docs.arducam.com/Raspberry-Pi-Camera/Native-camera/16MP-IMX519/)
+  listed 120° horizontal and 95° vertical fields of view with a centered pinhole
+  model. This projection gives about 128° diagonal coverage. Matching the listed
+  140° diagonal as well requires a different lens projection based on calibration
+  for the physical camera and capture mode.
 - `simulation/logs/drone-sitl/latest-run.txt` names the latest run directory.
   Each run starts with fresh SITL state and stores `gazebo.log`, `sitl.log`,
   camera snapshots, and `markers.csv`. The CSV records each marker's ID,
@@ -115,12 +125,17 @@ host port.
 
 ## Verified behavior
 
+With the B0449 approximation, the full-course simulator started and published
+1280 × 960 RGB frames and camera intrinsics corresponding to 120° horizontal
+and 95° vertical coverage.
+
 All 26 generated marker textures decoded with the expected IDs, and their
-placements matched the course coordinates and tower roofs. In SITL at about
-5 m above takeoff, the downward camera decoded the takeoff tag, resized Dodge
-gate tags, and both tower roof tags. The Iris returned to takeoff, landed, and
-disarmed. The [milestone results](milestone1.md#standalone-iris-survey-simulator)
-record the validation scope and log locations.
+placements matched the course coordinates and tower roofs. In the original SITL
+trial with the 90° horizontal camera, at about 5 m above takeoff the camera
+decoded the takeoff tag, resized Dodge gate tags, and both tower roof tags. The
+Iris returned to takeoff, landed, and disarmed. The
+[milestone results](milestone1.md#standalone-iris-survey-simulator) record the
+validation scope and log locations.
 
 See the upstream [ArduPilot Iris SITL workflow](https://docs.ardupilot.org/dev/docs/sitl-with-gazebo.html)
 and [Gazebo Harmonic guide](https://gazebosim.org/docs/harmonic/getstarted/) for
