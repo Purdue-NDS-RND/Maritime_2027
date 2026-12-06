@@ -654,6 +654,42 @@ or reconnect. All-zero pose covariance means unavailable. For the first joint ca
 record odometry and camera metadata together, measure the camera mount and target plane,
 and score the replay against independently measured target marks.
 
+### Raw MAVROS pose adapter (2026-12-06)
+
+`maritime_perception.adapters.mavros_pose` reads one exported `navigation.jsonl`
+and answers pose lookups on the odometry header clock (`mavros_odom_header`). It
+keeps the observed `map`/`base_link` labels, header and `bag_receive_ns` times, XYZW
+quaternions and the `gp_origin` identity. It rotates body-frame twist into the parent
+frame once. It splits continuous segments at MAVROS disconnects, `/tf_static`
+re-publication, time-sync restarts, FCU clock regressions and origin changes. Samples
+received before MAVROS reports connected and time sync resumes have an unknown clock.
+All-zero covariance is `unavailable`. NavSatFix status and covariance are separate
+`gnss_evidence`. An exact sample time returns that sample. A time between samples
+needs valid endpoints in one segment and origin, plus a bracket no wider than
+`--max-gap-s` (default 0.2 s; the main bag's widest normal bracket is 80 ms). Otherwise
+the lookup returns a reason and the bracketing samples. It emits no accepted
+`survey_enu` `VehicleState`.
+
+After the step 2 export from the guide, run each bag (repeat `--query-ns` for extra times):
+
+```bash
+for BAG in nav-bag reset-bag; do
+  uv run --no-project --python .venv/bin/python python -m \
+    maritime_perception.adapters.mavros_pose \
+    --navigation "$DECODED/$BAG/navigation.jsonl" --output "$DECODED/$BAG-pose.json" || break
+done
+```
+
+The output holds the summary, the guide's step 5 checks and any requested lookups.
+On the 2026-12-03 archive (exported with a portable decoder, not yet on the team's
+Humble host), all 6,265 and 1,389 odometry records were valid `map->base_link` samples
+with all-zero covariance and one origin (40.4162468, -86.9291079, 172.713 m, datum
+unverified). The main bag is one segment. The reset bag splits at the 12.31 s hole into
+224 and 1,165 samples. The first 13 recovered samples have an unknown clock. The first
+post-reconnect fix reports `no_fix`. Twelve later brackets of 0.20 to 2.40 s exceed the
+gap limit. The clock relation to camera exposure, map-to-survey transform, reference
+point, heading, height and the uncertainty model remain open.
+
 ## IMU input and navigation integration
 
 The [IMU recorder guide](../log/README.md) covers actual ROS topic recording and uv setup.

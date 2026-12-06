@@ -17,6 +17,7 @@ setup(
                                       "image_grabber=maritime_perception.adapters.image_grabber:main",
                                       "perception_async_test=maritime_perception.async_test:main",
                                       "perception_bag_audit=maritime_perception.adapters.rosbag_audit:main",
+                                      "perception_mavros_pose=maritime_perception.adapters.mavros_pose:main",
                                       "perception_source_check=maritime_perception.adapters.hardware_source_check:main"]},
     maintainer="Maritime", maintainer_email="maintainer@example.com",
     description="Input-independent aerial object geolocation and uncertainty",
