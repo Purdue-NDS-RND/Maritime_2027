@@ -17,7 +17,7 @@ services:
       DISPLAY: ${DISPLAY:-}
       XAUTHORITY: /tmp/drone.xauth
       QT_X11_NO_MITSHM: "1"
-      LIBGL_ALWAYS_SOFTWARE: "1"
+      LIBGL_ALWAYS_SOFTWARE: ${LIBGL_ALWAYS_SOFTWARE:-0}
       LP_NUM_THREADS: "4"
     volumes:
       - ../logs/drone-sitl:/sim

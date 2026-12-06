@@ -5,7 +5,8 @@ export HOST_UID=$(id -u) HOST_GID=$(id -g)
 if [[ -f ${XAUTHORITY:-${HOME}/.Xauthority} ]]; then
     export DRONE_XAUTH="${XAUTHORITY:-${HOME}/.Xauthority}"
 fi
-compose=(docker compose -f drone/compose.yaml)
+compose_files=(-f drone/compose.yaml)
+compose=(docker compose "${compose_files[@]}")
 case "${1:-run}" in
     build)
         export MARITIME_SOURCE_REVISION=$(git rev-parse HEAD)
@@ -18,8 +19,10 @@ case "${1:-run}" in
         ;;
     validate) "${compose[@]}" config --quiet ;;
     run)
+        source scripts/select-gpu.sh
+        configure_vehicle_graphics drone maritime-drone-sitl:latest
         mkdir -p logs/drone-sitl
-        "${compose[@]}" up -d --no-build --pull never --wait --wait-timeout 90
+        docker compose "${compose_files[@]}" up -d --no-build --pull never --wait --wait-timeout 90
         printf 'Drone ready. MAVLink TCP 127.0.0.1:%s. Run logs: logs/drone-sitl/%s\n' \
             "${DRONE_MAVLINK_PORT:-5764}" "$(<logs/drone-sitl/latest-run.txt)"
         ;;
