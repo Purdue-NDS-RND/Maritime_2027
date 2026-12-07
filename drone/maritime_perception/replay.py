@@ -26,9 +26,12 @@ def replay_session(session, output):
     settings = load_json(session/"config.json")
     pipeline = PerceptionPipeline(settings)
     count = 0
-    with (output/"reports.jsonl").open("w") as reports, (output/"observations.jsonl").open("w") as observations, (output/"replay_errors.jsonl").open("w") as errors:
+    with (output/"reports.jsonl").open("w", buffering=1) as reports, \
+            (output/"observations.jsonl").open("w") as observations, \
+            (output/"replay_errors.jsonl").open("w", buffering=1) as errors:
         with (session/"measurements.jsonl").open() as measurements:
             for number, raw in enumerate(measurements, 1):
+                event = None
                 try:
                     event = json.loads(raw, parse_constant=lambda v: (_ for _ in ()).throw(Unavailable("nonfinite_json")))
                     if set(event) != {"kind", "data"}:
@@ -46,7 +49,13 @@ def replay_session(session, output):
                     else:
                         raise Unavailable("unknown_event_kind")
                 except (Unavailable, KeyError, TypeError, ValueError) as exc:
-                    errors.write(line({"line": number, "status": "rejected", "reason": str(exc)}))
+                    rejection = {"line": number, "status": "rejected", "reason": str(exc)}
+                    data = event.get("data") if isinstance(event, dict) else None
+                    if isinstance(data, dict) and type(data.get("stamp_ns")) is int:
+                        rejection["event_stamp_ns"] = data["stamp_ns"]
+                        if isinstance(data.get("clock_id"), str):
+                            rejection["event_clock_id"] = data["clock_id"]
+                    errors.write(line(rejection))
     module_root = Path(__file__).parent
     manifest = {"schema": "maritime.replay_manifest", "version": 1, "report_count": count,
                 "runtime": {"python": platform.python_version(),

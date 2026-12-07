@@ -89,10 +89,10 @@ class AsyncRunner:
             self.pending_ids.remove(frame["id"])
             self.max_wait_ns = max(self.max_wait_ns, age)
             if reason == "pose_not_bracketed":
-                self.reject("async_pose_wait_timeout", frame_id=frame["id"], wait_ns=age)
+                self.reject("async_pose_wait_timeout", frame_id=frame["id"], wait_ns=age, at_ns=now_ns)
                 self.pipeline.pending_diagnostics.append(dict(kind="async", status="rejected", reason="async_pose_wait_timeout"))
             if stamp <= self.pipeline.last_frame_ns:
-                self.reject("async_late_or_duplicate_frame", frame_id=frame["id"])
+                self.reject("async_late_or_duplicate_frame", frame_id=frame["id"], at_ns=now_ns)
                 continue
             # In virtual replay, retain the original publication epoch and add queue delay.
             # Live mode supplies host UTC only when settings already map input clocks to UTC.
@@ -107,7 +107,7 @@ class AsyncRunner:
                         self.counts["report_rejected:"+item["reason"]] += 1
                 results.append((report, ledger))
             except (Unavailable, KeyError, TypeError, ValueError) as exc:
-                self.reject(str(exc), frame_id=frame["id"])
+                self.reject(str(exc), frame_id=frame["id"], at_ns=now_ns)
         return results
 
     def summary(self):
@@ -122,16 +122,19 @@ class Results:
     def __init__(self, output):
         self.path = Path(output)
         self.path.mkdir(parents=True, exist_ok=False)
-        self.reports = self.observations = self.arrivals = None
+        self.reports = self.observations = self.arrivals = self.diagnostics = None
+        self.diagnostics_written = 0
         try:
             self.reports = (self.path/"reports.jsonl").open("x")
             self.observations = (self.path/"observations.jsonl").open("x")
             self.arrivals = (self.path/"arrivals.jsonl").open("x")
+            self.diagnostics = (self.path/"diagnostics.jsonl").open("x", buffering=1)
         except Exception:
             self.close()
             raise
 
-    def write(self, results):
+    def write(self, results, runner):
+        self.write_diagnostics(runner)
         for report, ledger in results:
             self.reports.write(line(report))
             for item in ledger:
@@ -139,12 +142,15 @@ class Results:
         self.reports.flush()
 
     def finish(self, runner):
+        self.write_diagnostics(runner)
         write_json(self.path/"summary.json", runner.summary())
-        with (self.path/"diagnostics.jsonl").open("x") as stream:
-            stream.writelines(line(item) for item in runner.diagnostics)
+
+    def write_diagnostics(self, runner):
+        self.diagnostics.writelines(line(item) for item in runner.diagnostics[self.diagnostics_written:])
+        self.diagnostics_written = len(runner.diagnostics)
 
     def close(self):
-        for stream in (self.reports, self.observations, self.arrivals):
+        for stream in (self.reports, self.observations, self.arrivals, self.diagnostics):
             if stream is not None:
                 stream.close()
 
@@ -191,16 +197,16 @@ def run_replay(session, output, *, wait_s=.5, reorder_s=.05, max_pending=32, **f
         write_json(result.path/"test_settings.json", dict(faults=faults, wait_s=wait_s, reorder_s=reorder_s, max_pending=max_pending))
         for arrival, _, event in schedule:
             while tick < arrival:
-                result.write(runner.tick(tick))
+                result.write(runner.tick(tick), runner)
                 tick += step
             result.arrivals.write(line(dict(arrival_ns=arrival, event=event)))
             runner.submit(event, arrival)
-            result.write(runner.tick(arrival))
+            result.write(runner.tick(arrival), runner)
         end = schedule[-1][0]+round((wait_s+reorder_s+.02)*1e9)
         while tick <= end:
-            result.write(runner.tick(tick))
+            result.write(runner.tick(tick), runner)
             tick += step
-        result.write(runner.tick(end, final=True))
+        result.write(runner.tick(end, final=True), runner)
         result.finish(runner)
         return runner.summary()
     finally:
