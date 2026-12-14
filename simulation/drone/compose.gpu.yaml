@@ -1,5 +1,7 @@
 services:
   drone:
+    environment:
+      DRONE_MESA_GRAPHICS: "1"
     devices:
       - /dev/dri:/dev/dri
     group_add:

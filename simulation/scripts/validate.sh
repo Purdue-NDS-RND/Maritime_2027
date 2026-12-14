@@ -132,8 +132,11 @@ PY
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     XAUTH_FILE=/dev/null DISPLAY=:0 HOST_UID=$(id -u) HOST_GID=$(id -g) \
         docker compose -f container/compose.yaml config --quiet
-    ROVER_RUN_DIR="$tmp_dir" RENDER_GID=$(id -g) \
-        docker compose -f rover/compose.yaml -f rover/compose.gpu.yaml config --quiet
+    for standalone in drone rover; do
+        ROVER_RUN_DIR="$tmp_dir" VIDEO_GID=44 RENDER_GID=110 \
+            docker compose -f "$standalone/compose.yaml" -f "$standalone/compose.gpu.yaml" \
+                -f "$standalone/compose.video-group.yaml" config --quiet
+    done
     ROVER_RUN_DIR="$tmp_dir" \
         docker compose -f rover/compose.yaml -f rover/compose.nvidia.yaml config --quiet
     if docker image inspect "${SIM_IMAGE:-maritime-sim:latest}" >/dev/null 2>&1; then

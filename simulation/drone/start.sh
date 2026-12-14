@@ -20,7 +20,13 @@ trap cleanup EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 
-gz sim -v 3 -r -s --headless-rendering /opt/drone/iris_competition.sdf > gazebo.log 2>&1 &
+render_options=(--headless-rendering)
+# On a hybrid desktop, Mesa EGL can choose a DRM device that it cannot
+# initialize. Use the working X11 display for the Mesa camera renderer.
+if [[ ${DRONE_MESA_GRAPHICS:-0} == 1 && -n ${DISPLAY:-} ]] && timeout 5 glxinfo -B >/dev/null 2>&1; then
+    render_options=()
+fi
+gz sim -v 3 -r -s "${render_options[@]}" /opt/drone/iris_competition.sdf > gazebo.log 2>&1 &
 children+=("$!")
 /opt/ardupilot/build/sitl/bin/arducopter --model JSON --speedup 1 \
     --home "$(</opt/drone/sitl-home.txt)" --serial0 tcp:0 --serial1 tcp:5762 \

@@ -48,10 +48,14 @@ configure_vehicle_graphics() {
     select_simulation_gpu "$image" "$directory/compose.nvidia.yaml" || return
     if [[ $SIM_GPU_RESOLVED == mesa ]]; then
         if [[ -d /dev/dri ]]; then
-            export RENDER_GID=${RENDER_GID:-$(getent group render | cut -d: -f3 || true)}
-            RENDER_GID=${RENDER_GID:-${VIDEO_GID:-$(getent group video | cut -d: -f3 || true)}}
-            RENDER_GID=${RENDER_GID:-$HOST_GID}
+            VIDEO_GID=${VIDEO_GID:-$(getent group video | cut -d: -f3 || true)}
+            RENDER_GID=${RENDER_GID:-$(getent group render | cut -d: -f3 || true)}
+            export VIDEO_GID=${VIDEO_GID:-$HOST_GID}
+            export RENDER_GID=${RENDER_GID:-$VIDEO_GID}
             compose_files+=(-f "$directory/compose.gpu.yaml")
+            if [[ $VIDEO_GID != "$RENDER_GID" ]]; then
+                compose_files+=(-f "$directory/compose.video-group.yaml")
+            fi
         else
             echo 'WARNING: /dev/dri is unavailable. Using software rendering.' >&2
             SIM_GPU_RESOLVED=software

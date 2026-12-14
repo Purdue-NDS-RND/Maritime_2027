@@ -1,0 +1,4 @@
+services:
+  rover:
+    group_add:
+      - "${VIDEO_GID}"
