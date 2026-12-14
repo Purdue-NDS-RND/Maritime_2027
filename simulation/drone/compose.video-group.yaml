@@ -1,0 +1,4 @@
+services:
+  drone:
+    group_add:
+      - "${VIDEO_GID}"
