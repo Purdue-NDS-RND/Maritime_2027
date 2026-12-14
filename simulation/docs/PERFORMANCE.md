@@ -11,6 +11,12 @@ error and use Mesa; `SIM_GPU=nvidia` fails instead of silently using another GPU
 Use `SIM_GPU=mesa` to compare integrated graphics. `SOFTWARE_RENDERING=1`
 explicitly selects CPU rendering.
 
+The Iris (`make drone-run`) and Wild Thumper (`make rover-run`) use the same
+NVIDIA-first selection. Their Mesa containers receive both host graphics group
+IDs so a mapped device can be opened whether it belongs to `video` or `render`.
+On a working desktop X11 display, Iris uses that display for Mesa camera
+rendering. NVIDIA and sessions without a usable display use headless EGL.
+
 RGB-D capture defaults to **15 Hz in simulation time**, at the original
 1280 x 720 resolution and calibration. At 0.28 real time, the previous 30 Hz
 configuration delivered about 8.4 frames per real second while repeatedly
