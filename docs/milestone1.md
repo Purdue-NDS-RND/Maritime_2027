@@ -1635,3 +1635,24 @@ BlueBoat rejected a launch while the rover held the shared simulator ports.
 Evidence is in ignored `simulation/logs/rover-sitl/20261206T185606Z-kOpPIC/`.
 This check covers simulator startup and the port guard. Use an external MAVLink
 ground station for the standalone rover.
+
+## Branch integration validation (2026-12-14)
+
+Chrome loaded the full competition map with 23 buoys and six props, confirmed
+Gate, Slalom and Channel, and opened Configure and Build run. Planning boundary
+editing was available in Configure. The browser session sent no vehicle commands.
+The integration passed 190 GCS backend tests, 43 frontend tests and the production
+frontend build, 57 boat tests, 233 perception tests, and 89 simulator tests.
+
+In the flat Wild Thumper simulation, the boat API uploaded and verified a mission,
+entered AUTO, measured 8.45 m of Gazebo displacement, and completed in armed
+LOITER. An armed replacement upload succeeded, and Stop and Disarm completed.
+Wait for the normal ArduPilot pre-arm checks before starting the smoke mission.
+
+The Iris camera decoded takeoff ID 0 and course ID 27 at a 5 m hover. The Docker
+raycast demo covered all 23 scripted buoy positions. Live replay paired 30 Gazebo
+camera timestamps with Iris poses and accepted 30 generated detections of the
+visible buoy. The Iris completed a normal LAND and disarmed. The replay exercises
+simulated geometry and timing. Physical perception accuracy and vehicle operation
+remain unverified. Raw evidence is under ignored
+`simulation/logs/main-consolidation-20261214/`.
