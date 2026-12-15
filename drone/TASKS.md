@@ -27,7 +27,7 @@ limits must be set with boat/GCS owners before declaring deployment readiness.
 | SP-02 | Define ENU origin, global datum, vertical datum, body reference, quaternion direction/order, heading convention and reset policy | A frame contract names every transform, units, source and authority; camera/antenna lever arms are measured | SP-01 |
 | SP-03 | Agree location/coverage/freshness requirements from boat geometry and course clearances | Numeric limits for horizontal p95, bias, map completeness, false objects, age and latency are recorded with rationale | Boat/GCS input |
 | SP-04 | Build a recording/replay specification and first dataset | Frames, capture times, raw pose/attitude samples, GNSS/estimator health, origins, calibration and versions can be replayed deterministically | SP-01, SP-02 |
-| SP-05 | Establish camera intrinsics/extrinsics and water elevation | Held-out reprojection/ground-target residuals are measured across the image; calibrated mode/focus is fixed; water and camera use one vertical reference | SP-01, SP-02 |
+| SP-05 | Camera geometry and water elevation. **Intrinsics accepted for the current setup** | Use the effective model from `arducam_info.yaml` for the current image stream. Measure mount and water elevation in the pose datum, and score held-out ground targets across the image. | SP-01, SP-02 |
 | SP-06 | Measure camera-FCU clock relationship and capture delay | Offset, drift, jitter, timestamp meaning and allowed interpolation gaps are quantified; invalid timing is observable | SP-04 |
 | SP-07 | Obtain surveyed object ground truth | Repeated reference measurements have uncertainty; stationary targets and buoy water-centres are distinguishable | Independent measured reference; RTK is not a deployment dependency |
 
@@ -74,8 +74,10 @@ SP-09 through SP-12 requires SP-02, SP-04 through SP-07.
 - [ ] SP-16: Evaluate full-frame resize versus tiles at the real operating geometry.
   Report missed small objects, localization pixel error, duplicate boxes and runtime.
   Validate inverse crop/resize/letterbox transforms back to calibrated pixels.
-- [ ] SP-17: Evaluate bounding-box centre versus waterline/keypoint/mask/elevation-aware
-  location references. Start with the simplest method meeting the measured error budget.
+- [ ] SP-17: Use a pixel on the visible buoy body inside the bounding box and project it
+  to the water plane as the accepted initial policy. Validate the selection and image
+  coordinate mapping on real data. If localization misses the error budget, revisit the
+  elevated-point assumption and compare waterline/keypoint, mask or height-aware methods.
 - [ ] SP-18: Compare a thin Ultralytics/TensorRT adapter with a pinned yolo_ros wrapper
   on the actual aarch64 GPU stack, then integrate capture/detection in a ROS 2
   drone app. Declare dependencies; build TensorRT for the actual deployment stack;
@@ -351,8 +353,8 @@ topics/types/QoS and frame labels. It drives the camera publisher, recorder comm
 bag audit/export and bounded live source checker. The profile retains the measured
 bag checksums and observed host/mode information without making nominal rates acceptance
 limits. The bench preset disables preview, selects the observed sensor mode and retains
-all existing CLI capture controls. Native source-check and capture-rate retesting remain
-for the Jetson owner.
+all existing CLI capture controls. See the follow-up below for native source checking
+and capture-rate evidence.
 
 The normalized raw-MAVROS state bridge and manual-pixel handoff are not completed by
 topic discovery: verified origin/reset, exposure clock, heading/height, mount and joint
@@ -362,8 +364,52 @@ measurements are obtained, and use the updated completion plan for the owner spl
 Validation is 198 drone tests on both Python 3.10 and 3.12 plus the actual bag's
 topic/profile and source-monitor replay. Native endpoint/runtime acceptance stays open.
 
+### Follow-up Jetson evidence and next checks (2026-11-11)
+
+- SP-04/SP-19/SP-44: the team ran the native live source checker and bag audit/export.
+  The audit retained 91 exact image companions from 119 metadata records and the
+  local-ID comparison found 28 images missing from the bag. Delivery diagnosis remains
+  open. These results establish acquisition and export for the recorded setup.
+- SP-05/SP-06/SP-18: six indoor annotations exercised the image-ID/checksum handoff.
+  Verify the applicable camera model and estimate pixel uncertainty for measured
+  frames. All 91 host-arrival headers had 47 to 53 ms odometry brackets. Verified
+  camera exposure timing remains open.
+- SP-41/SP-42: all 2,382 odometry records had zero pose and twist covariance.
+  Student B owns the navigation evidence, measured frame/origin/heading/height and
+  clock checks, joint pose error model and verified state conversion. Coordinate
+  a fresh measured camera/navigation capture with Student A and HW.
+- SP-44: assemble the reviewed normalized session and separate reference coordinates.
+  Run measured replay and inspect acceptance and rejection evidence before delayed
+  and live normalized transport trials. Physical acceptance remains open.
+
+### IMX519 LED bench timing (2026-12-06)
+
+- SP-06: the recorded-replay clock mapping applies the 68.3 ms camera-side bench
+  correction. The fit and validation runs each contributed 34 LED transitions. The
+  validation run agreed with the fit correction on all 34. Optical edge delay, per-frame
+  residual jitter, rolling shutter and joint camera/MAVROS sync remain unmeasured.
+- SP-09/SP-41/SP-42: Student B can build the raw MAVROS pose adapter from the navigation
+  and reset bags. Verify pose clock, fixed ENU origin, heading and height, reset handling
+  and the sample/shared uncertainty model before emitting accepted states.
+- SP-09/SP-41/SP-42 (offline adapter): `adapters/mavros_pose.py` reads the exported
+  navigation, segments at reconnect/clock/origin resets and returns bracketed lookups or
+  rejection reasons. It passed the guide's step 5 checks on both archived bags; see the
+  [pose adapter section](README.md#raw-mavros-pose-adapter-2026-12-06). Team-host export,
+  the exposure clock and accepted-state inputs remain open, so these items stay unchecked.
+- SP-44: record camera and pose in one joint run. Replay annotated targets with the
+  measured mount and plane, and assess sensitivity to pose-time shifts of ±20 and ±50 ms.
+  See [recorded timing setup](README.md#imx519-led-timing-for-recorded-replay).
+
 Use the IDs in commits and discussions. Check a task only when its acceptance evidence
 exists; describe important limits in its owning topic. Record unresolved numerical
 thresholds explicitly rather than inventing successful accuracy or performance figures.
+
+### Iris course replay (2026-12-06)
+
+- SP-04/SP-08/SP-10: the [Iris course GPS check](../simulation/README.md#iris-drone-and-gps-raycast)
+  feeds generated pixels into the existing replay and scores against the course target
+  coordinates. The scripted case covers all 23 ground markers. The live variant uses
+  Gazebo camera headers and model poses. Hardware clocks and MAVROS pose normalization
+  remain separate acceptance work.
 
 

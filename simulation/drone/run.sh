@@ -7,6 +7,20 @@ if [[ -f ${XAUTHORITY:-${HOME}/.Xauthority} ]]; then
 fi
 compose_files=(-f drone/compose.yaml)
 compose=(docker compose "${compose_files[@]}")
+raycast_image=maritime-iris-raycast:local
+
+raycast() {
+    local directory=$1
+    shift
+    printf 'Raycast files: %s\n' "$directory"
+    docker run --rm --pull never --network none --user "$HOST_UID:$HOST_GID" \
+        -e HOME=/tmp -e UV_NO_CACHE=1 \
+        -v "$PWD:/simulation:ro" -v "$directory:/data" --entrypoint uv "$raycast_image" \
+        run --no-project --python /opt/perception-venv/bin/python python \
+        -m perception_synthetic.iris_course --simulation /simulation \
+        --output /data/raycast --pixel-noise-px "${PIXEL_NOISE_PX:-0}" "$@"
+}
+
 case "${1:-run}" in
     build)
         export MARITIME_SOURCE_REVISION=$(git rev-parse HEAD)
@@ -44,6 +58,26 @@ case "${1:-run}" in
         ;;
     camera)
         "${compose[@]}" exec -T drone python3 /opt/drone/camera_check.py "${@:2}"
+        ;;
+    raycast-build)
+        docker build -f ../drone/container/Dockerfile -t "$raycast_image" ../drone
+        ;;
+    raycast-demo)
+        mkdir -p logs/drone-sitl
+        run_dir=$(mktemp -d "$PWD/logs/drone-sitl/raycast-demo-XXXXXX")
+        raycast "$run_dir"
+        ;;
+    raycast-live)
+        docker image inspect "$raycast_image" >/dev/null
+        run_name=$(<logs/drone-sitl/latest-run.txt)
+        if [[ ! $run_name =~ ^[0-9]{8}T[0-9]{6}Z-[[:alnum:]]{6}$ ]]; then
+            echo 'Invalid simulator run name. Start with make drone-run.' >&2
+            exit 1
+        fi
+        run_dir=$(mktemp -d "$PWD/logs/drone-sitl/$run_name/raycast-live-XXXXXX")
+        "${compose[@]}" exec -T drone python3 /opt/drone/record_raycast.py \
+            --frames "${RAYCAST_FRAMES:-30}" --timeout "${RAYCAST_TIMEOUT:-30}" > "$run_dir/capture.json"
+        raycast "$run_dir" --capture /data/capture.json
         ;;
     *) printf 'Unknown drone action: %s\n' "$1" >&2; exit 2 ;;
 esac

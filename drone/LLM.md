@@ -52,7 +52,7 @@ raw navigation.jsonl using native ROS decoding. The actual database exported 47 
 PNGs with retained source clocks/calibration/checksums via a portable test decoder.
 No decoder dependency or raw-sensor fusion was added to production. The camera ROS
 publisher uses a typed byte array to avoid Humble's per-byte setter validation; rate
-improvement and native export CLI still need another Jetson run. See README commands.
+improvement and native export CLI were pending at this stage. See the follow-up below.
 The audit now cross-checks/hashes complete manifests and rejects mismatched counts,
 types and times before export. Completion flags refer only to the declared archive;
 partial snapshots retain unknown completeness. All 182 drone tests pass on Python 3.10
@@ -83,6 +83,29 @@ Validation: 198 drone tests pass on Python 3.10 and 3.12. The actual bag passes 
 profile audit and complete source-monitor replay, retaining 47 exact image companions,
 the 15 metadata/image gaps and 1,951 unknown odometry covariance records. The live
 subscriber uses doubles in portable tests; no new physical acceptance is claimed.
+
+### Follow-up Jetson run and current owner split (2026-11-11)
+
+The team exercised live source checking and native bag audit/export. The follow-up
+bag has 91 exact rectified image companions out of 119 CameraInfo/metadata records.
+The capture log lists 119 local saves. The local-ID comparison identifies 28 images
+absent from the bag, with the loss point unresolved. The archive is complete by its
+declared manifest. IMU, odometry and GNSS each have 2,382 records at about 20 Hz.
+Odometry pose and twist covariance are zero throughout, IMU and odometry have zero
+exact timestamp matches, and the 47 to 53 ms brackets for all 91 images use host
+arrival headers. Verified exposure timestamps remain absent.
+
+Student A completed the indoor annotation exercise with six rectified-frame entries
+for one corner. Five repeated clicks returned identical coordinates. Pixel uncertainty
+remains an explicit check. Samuel later accepted the supplied intrinsics for the current setup. A6 was
+exercised as a requested-settings dry run. Keep that indoor capture together with its
+CSV and joined records.
+
+Student B starts with the follow-up audit and raw navigation export, then obtains live
+MAVROS evidence and verifies origin/reset, reference point, heading, height datum,
+exposure clock and joint covariance. Samuel and HW measure the next rigid bench setup.
+A new shared recording supplies the paired data for S5/S6. The normalized adapters and
+measured replay remain open.
 
 ## Python tooling requirement
 
@@ -161,8 +184,10 @@ The user specified the IMX519 16 MP module with M12 wide-angle lens. CUASC_2026
 `src/vision_pipeline/vision_pipeline/image_grabber.py`, the compressed grabber/detector,
 launch/config and both intrinsic YAMLs were reviewed at `e50d6e2`. The two YAMLs contain
 the same 3840x2160 model and are preserved byte-for-byte in the installed drone config,
-with full commit/blob provenance. They remain historical candidates; applicability to
-the actual M12 lens/focus/mode and reprojection accuracy is unverified.
+with full commit/blob provenance. On 2026-11-22 Samuel accepted `arducam_info.yaml`
+for the current lens, focus and capture mode. Use the effective rectified image model.
+He also accepted the initial buoy reference policy: cast a pixel on the buoy body to
+water and revisit the approximation if field accuracy is insufficient. See [geolocation](../docs/geolocation.md).
 
 The installed `image_grabber` CLI now uses native GStreamer GI/Argus, bounded appsink,
 source PTS/running time and stride-aware BGR extraction. Sensor/output resolution, FPS,
@@ -184,7 +209,7 @@ Camera/GStreamer/ROS cases use structural doubles; no native GStreamer/GI, Argus
 Jetson, camera or physical accuracy trial ran. The existing Python >=3.11 pins require a
 compatible host GI/ROS ABI; stock Python 3.10/Humble is not supported by this dependency set.
 See [capture commands, controls and limits](README.md#arducam-imx519-image-capture).
-SP-01/SP-05/SP-06/SP-18/SP-19 remain open for actual runtime, lens/mode calibration,
+SP-01/SP-05/SP-06/SP-18/SP-19 remain open for runtime, mount and water geometry,
 timing/rolling-shutter and sustained onboard performance. Capture is an implemented
 source/recording boundary, not complete asynchronous live sensor fusion.
 
@@ -232,7 +257,7 @@ Use its sourced system interpreter with --system-site-packages; do not replace
 1. A drone launches from the boat and surveys buoys/objects in the water.
 2. Each vehicle is planned to carry a Jetson Orin Nano 8GB.
 3. Drone camera: fixed Arducam IMX519; downward-looking is the working orientation,
-   with exact mounting rotation and lens/focus still to be measured.
+   with exact mounting rotation still to be measured.
 4. Desired survey altitude: below 5 m above water, subject to coverage and accuracy tests.
 5. Ordinary GNSS replaces RTK by explicit user direction on 2026-11-04. Receiver,
    antenna, covariance semantics, vertical datum, heading source, attitude accuracy and

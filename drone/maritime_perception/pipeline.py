@@ -1,6 +1,7 @@
 """Connect source-neutral measurement events to the actual numerical processing."""
 import numpy as np
 
+from .camera_timing import IMX519_LED_BENCH
 from .contracts import VehicleState
 from .geodesy import GeodeticConverter
 from .geometry import CameraCalibration, ImageTransform, PlaneProjector
@@ -22,7 +23,7 @@ class PerceptionPipeline:
             raise Unavailable("synthetic_source_must_be_labeled")
         if settings["source_mode"] == "hardware" and settings["synthetic"]:
             raise Unavailable("synthetic_configuration_forbidden_in_hardware_mode")
-        self.clock = ClockMapper(settings["clocks"])
+        self.clock = ClockMapper(settings["clocks"], source_mode=settings["source_mode"])
         self.pose = PoseProvider(settings["origin"]["origin_id"], settings["max_pose_gap_s"], settings["pose_history_s"])
         self.tracker = ObjectTracker(settings["tracking"])
         self.geodesy = GeodeticConverter(settings["origin"])
@@ -69,7 +70,7 @@ class PerceptionPipeline:
         diagnostics, self.pending_diagnostics = self.pending_diagnostics, []
         observations = []
         # Invalid event times cannot be assigned a plausible substitute epoch.
-        stamp_ns, clock = self.clock.at(frame["stamp_ns"], frame["clock_id"])
+        stamp_ns, clock = self.clock.at_frame(frame)
         published_ns = timestamp(frame["published_ns"])
         if published_ns < stamp_ns:
             raise Unavailable("publication_precedes_exposure")
@@ -80,7 +81,10 @@ class PerceptionPipeline:
         try:
             if self.setup_error:
                 raise Unavailable(self.setup_error)
-            if frame.get("stamp_semantics") != "exposure_midpoint":
+            if clock.get("model") == IMX519_LED_BENCH:
+                diagnostics.append({"status": "ambiguous", "reason": "gpio_led_bench_exposure_estimate",
+                                    "kind": "timing", "frame_id": frame["id"]})
+            elif frame.get("stamp_semantics") != "exposure_midpoint":
                 raise Unavailable("exposure_time_unavailable")
             if frame.get("origin_id") != self.settings["origin"]["origin_id"]:
                 raise Unavailable("frame_origin_mismatch")

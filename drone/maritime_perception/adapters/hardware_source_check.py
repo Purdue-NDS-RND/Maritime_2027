@@ -24,6 +24,7 @@ class SourceMonitor:
         self.duplicate_records_discarded = 0
         self.quality = Counter()
         self.latest_origin = self.latest_timesync = None
+        self.fcu_connected = self.gnss_fix_status = None
         self.static_children = set()
         self.topics = {item["topic"]: dict(type=item["type"], count=0, first_receive_ns=None,
             last_receive_ns=None, frame_ids=[], child_frame_ids=[], header_count=0,
@@ -69,9 +70,11 @@ class SourceMonitor:
                 values = np.asarray([q.x, q.y, q.z, q.w])
                 self.quality["invalid_imu_quaternion"] += not (np.all(np.isfinite(values)) and abs(np.linalg.norm(values)-1) < .01)
             elif role == "gnss":
-                self.quality["gnss_no_fix"] += message.status.status < 0
+                self.gnss_fix_status = int(message.status.status)
+                self.quality["gnss_no_fix"] += self.gnss_fix_status < 0
             elif role == "fcu_state":
-                self.quality["fcu_disconnected_samples"] += not message.connected
+                self.fcu_connected = bool(message.connected)
+                self.quality["fcu_disconnected_samples"] += not self.fcu_connected
             elif role == "gps_origin":
                 self.latest_origin = plain(message)
             elif role == "timesync":
@@ -102,6 +105,7 @@ class SourceMonitor:
         camera_recent = self.camera.summary([])
         camera_recent["odometry_brackets_evaluated"] = False
         return dict(schema="maritime.hardware_source_check", version=1, source_mode="hardware",
+            sampled_at_ns=now_ns, fcu_connected=self.fcu_connected, gnss_fix_status=self.gnss_fix_status,
             topic_profile=profile_assessment(self.profile, topics), topics=topics,
             camera_recent=camera_recent, camera_cache_limit_per_stream=self.max_keys,
             camera_cache_evictions=self.evicted, quality=dict(self.quality), gps_origin=self.latest_origin,
@@ -139,7 +143,7 @@ def run_live(profile, output, duration_s, ros_args):
         path.mkdir(parents=True, exist_ok=False)
         write_json(path/"topic_profile.json", profile)
         started = last_snapshot = time.monotonic()
-        with (path/"source_checks.jsonl").open("x") as snapshots:
+        with (path/"source_checks.jsonl").open("x", buffering=1) as snapshots:
             interrupted = False
             try:
                 while rclpy.ok() and time.monotonic()-started < duration_s:
@@ -153,6 +157,7 @@ def run_live(profile, output, duration_s, ros_args):
                      for item in profile["roles"].values()}
             summary = monitor.summary(time.time_ns(), types)
             summary["interrupted"] = interrupted
+            snapshots.write(line(summary))
             write_json(path/"summary.json", summary)
             return summary
     finally:

@@ -64,3 +64,7 @@ drone-camera:
 .PHONY: rover-build rover-run rover-down rover-logs rover-smoke
 rover-build rover-run rover-down rover-logs rover-smoke:
 	./rover/run.sh $(patsubst rover-%,%,$@)
+
+.PHONY: drone-raycast-build drone-raycast-demo drone-raycast-live
+drone-raycast-build drone-raycast-demo drone-raycast-live:
+	./drone/run.sh $(patsubst drone-%,%,$@)

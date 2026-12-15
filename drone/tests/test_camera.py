@@ -133,7 +133,8 @@ def test_padded_bgrx_buffer_and_map_lifetime():
 @pytest.fixture
 def fake_gst(monkeypatch):
     state = NS(missing=False, startup_failure=False, startup_timeout=False, bus_error=False,
-        eos=False, no_sample=False, bad_caps=False, pts=5_000_000, null_count=0, unmapped=0)
+        eos=False, no_sample=False, bad_caps=False, pts=5_000_000, null_count=0, unmapped=0, base_time_ns=999)
+    clock = NS(get_time=lambda: 20_000_000)
     Gst = NS(SECOND=10**9, CLOCK_TIME_NONE=2**64-1, State=NS(PLAYING=1, NULL=0),
         StateChangeReturn=NS(FAILURE=-1, SUCCESS=1), MessageType=NS(ERROR=1, EOS=2), Format=NS(TIME=1), MapFlags=NS(READ=1), init=lambda _: None)
     class Buffer:
@@ -162,7 +163,9 @@ def fake_gst(monkeypatch):
         def get_state(self, timeout):
             return 1, (0 if state.startup_timeout else 1), 0
         def get_base_time(self):
-            return 999
+            return state.base_time_ns
+        def get_clock(self):
+            return clock
         def get_bus(self):
             def pop(timeout, types):
                 if state.bus_error:
@@ -188,7 +191,12 @@ def test_gstreamer_sample_timestamps_cleanup_and_no_camera_fallback(fake_gst):
     image, metadata = camera.read()
     assert image.shape == (48, 64, 3) and metadata["stamp_ns"] == state.pts and state.unmapped == 1
     assert metadata["arrival_unix_ns"] > metadata["stamp_ns"]
+    assert metadata["gst_minus_host_low_ns"] <= metadata["gst_minus_host_high_ns"]
+    assert metadata["arrival_monotonic_before_ns"] <= metadata["arrival_monotonic_ns"]
     with pytest.raises(Unavailable, match="reset_or_duplicate"):
+        camera.read()
+    state.base_time_ns += 1
+    with pytest.raises(Unavailable, match="camera_clock_reset_requires_new_session"):
         camera.read()
     camera.close()
     camera.close()
