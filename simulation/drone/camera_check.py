@@ -7,22 +7,23 @@ from queue import Empty, Full, Queue
 import time
 
 import cv2
-from cv2 import aruco
 from gz.msgs10.image_pb2 import Image, RGB_INT8
 from gz.transport13 import Node
 import numpy as np
 from pymavlink import mavutil
 
+from aruco_landing import marker_detector
+
 
 IMAGE_TOPIC = "/iris/down_camera/image"
 
 
-def frames(timeout):
+def frames(timeout, *, include_received_at=False):
     queue = Queue(maxsize=1)
 
     def receive(message):
         try:
-            queue.put_nowait(message)
+            queue.put_nowait((message, time.monotonic()))
         except Full:
             pass
 
@@ -33,14 +34,15 @@ def frames(timeout):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             try:
-                image = queue.get(timeout=max(0, deadline - time.monotonic()))
+                image, received_at = queue.get(timeout=max(0, deadline - time.monotonic()))
             except Empty:
                 break
             if image.pixel_format_type != RGB_INT8:
                 raise SystemExit(f"Unexpected camera pixel format {image.pixel_format_type}")
             timestamp = (image.header.stamp.sec, image.header.stamp.nsec)
             rgb = np.frombuffer(image.data, dtype=np.uint8).reshape(image.height, image.step)
-            yield timestamp, rgb[:, :image.width * 3].reshape(image.height, image.width, 3)
+            rgb = rgb[:, :image.width * 3].reshape(image.height, image.width, 3)
+            yield (timestamp, rgb, received_at) if include_received_at else (timestamp, rgb)
     finally:
         node.unsubscribe(IMAGE_TOPIC)
 
@@ -62,20 +64,6 @@ def check_ready():
             raise SystemExit("No ArduCopter heartbeat; see sitl.log")
     finally:
         connection.close()
-
-
-def marker_detector(*, refine=False):
-    dictionary = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
-    detector = getattr(aruco, "ArucoDetector", None)
-    if detector is not None:
-        parameters = aruco.DetectorParameters()
-    else:
-        parameters = aruco.DetectorParameters_create()
-    if refine:
-        parameters.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
-    if detector is not None:
-        return detector(dictionary, parameters).detectMarkers
-    return lambda gray: aruco.detectMarkers(gray, dictionary, parameters=parameters)
 
 
 def capture(expected):

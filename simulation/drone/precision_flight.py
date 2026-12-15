@@ -7,20 +7,18 @@ os.environ["MAVLINK20"] = "1"
 
 from collections import deque
 from contextlib import closing
-import csv
 import json
 import math
 from pathlib import Path
 import time
-import xml.etree.ElementTree as ET
 
 import cv2
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
-import numpy as np
 from pymavlink import mavutil
 
-from camera_check import frames, marker_detector
+from camera_check import frames
+from precision_vision import marker_layout, simulator_vision
 
 
 ASSETS = Path(__file__).resolve().parent
@@ -33,27 +31,6 @@ CAMERA_DOWN_OFFSET = 0.11  # Camera below the Iris body origin, in metres.
 TRUTH_TOPIC = "/world/iris_competition/pose/info"
 
 
-def marker_layout(path):
-    with path.open(newline="") as source:
-        rows = {row["source_name"]: row for row in csv.DictReader(source)}
-    drop = rows["launch_target"]
-    # Each set of corners is relative to the intended aim point: the drop
-    # marker centre or the takeoff platform centre. X points east, Y north.
-    layouts = {}
-    for label in ("launch_target", "takeoff", "takeoff_small"):
-        row = rows[label]
-        marker_id = int(row["id"])
-        half = float(row["tag_side_m"]) / 2
-        north = 0.0 if label == "launch_target" else float(row["north_m"])
-        layouts[marker_id] = np.array([
-            [-half, north + half, 0], [half, north + half, 0],
-            [half, north - half, 0], [-half, north - half, 0],
-        ], dtype=np.float64)
-    return int(drop["id"]), (int(rows["takeoff"]["id"]), int(rows["takeoff_small"]["id"])), layouts, (
-        float(drop["east_m"]), float(drop["north_m"])
-    )
-
-
 def gps_approach(east, north):
     lat, lon, *_ = map(float, (ASSETS / "sitl-home.txt").read_text().split(","))
     # For this short ENU leg, convert the simulated map offset to WGS84.
@@ -61,36 +38,6 @@ def gps_approach(east, north):
     metres_lat = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
     metres_lon = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)
     return round((lat + north / metres_lat) * 1e7), round((lon + east / metres_lon) * 1e7)
-
-
-class Vision:
-    def __init__(self, layouts):
-        intrinsics = ET.parse(ASSETS / "down_camera.sdf").find("./camera/lens/intrinsics")
-        fx, fy, cx, cy = (float(intrinsics.findtext(key)) for key in ("fx", "fy", "cx", "cy"))
-        self.camera = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]])
-        self.layouts = layouts
-        self.detect = marker_detector(refine=True)
-
-    def locate(self, rgb, expected):
-        corners, ids, _ = self.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
-        if ids is None:
-            return None
-        detections = dict(zip(ids.ravel(), corners))
-        # Either pad tag yields a pose to the same platform centre.
-        for marker_id in expected:
-            if marker_id not in detections:
-                continue
-            pixels = detections[marker_id].reshape(4, 2).astype(np.float64)
-            world = self.layouts[marker_id]
-            solved, rotation, translation = cv2.solvePnP(world, pixels, self.camera, None)
-            if not solved:
-                continue
-            projected, _ = cv2.projectPoints(world, rotation, translation, self.camera, None)
-            errors = np.linalg.norm(projected.reshape(4, 2) - pixels, axis=1)
-            right, aft, down = translation.ravel()
-            if errors.max() <= 2.5 and 0.04 < down < 12 and np.linalg.norm(translation) < 15:
-                return marker_id, (-aft, right, down)
-        return None
 
 
 class Flight:
@@ -146,7 +93,7 @@ class Flight:
 
     def step(self):
         try:
-            stamp, rgb = next(self.images)
+            stamp, rgb, received_at = next(self.images)
         except StopIteration:
             raise RuntimeError(f"{self.phase}: camera stream ended") from None
         now = time.monotonic()
@@ -166,11 +113,12 @@ class Flight:
         expected = self.expected
         if self.mode == "LAND" and self.position and self.position.relative_alt < SMALL_TAG_ALT * 1000:
             expected = expected[::-1]
-        self.detection = self.vision.locate(rgb, expected) if expected else None
+        target = self.vision.observe(
+            cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), expected, stamp=stamp, received_at=received_at,
+        )
+        self.detection = (target.tag_id, target.camera_relative_frd_m) if target else None
         if self.detection is not None:
             marker, (forward, right, down) = self.detection
-            # Gazebo +X looks down after the camera's +90 deg pitch. Optical
-            # +x is body right, +y is aft, and +z is body down.
             self.link.mav.landing_target_send(
                 stamp[0] * 1_000_000 + stamp[1] // 1000, marker, MAV.MAV_FRAME_BODY_FRD,
                 0, 0, math.sqrt(forward**2 + right**2 + down**2), 0, 0,
@@ -181,6 +129,7 @@ class Flight:
             truth = self.truth[-1] if self.truth else {}
             sample = {
                 "phase": self.phase, "sim_time_s": stamp[0] + stamp[1] / 1e9,
+                "source": "gazebo_camera", "last_valid_age_s": self.vision.last_valid_age_s(),
                 "mode": self.mode, "armed": bool(self.armed),
                 "relative_alt_m": self.position.relative_alt / 1000 if self.position else None,
                 "speed_m_s": self.speed if self.position else None, "vision": self.detection,
@@ -372,8 +321,8 @@ def main():
             heartbeat = link.wait_heartbeat(timeout=10)
             if heartbeat is None or heartbeat.type != MAV.MAV_TYPE_QUADROTOR:
                 raise RuntimeError("No Iris SITL heartbeat")
-            with closing(frames(270)) as images, (run_dir / "precision-flight.jsonl").open("w") as track:
-                flight = Flight(link, images, Vision(layouts), track, truth, moving_deck)
+            with closing(frames(270, include_received_at=True)) as images, (run_dir / "precision-flight.jsonl").open("w") as track:
+                flight = Flight(link, images, simulator_vision(layouts), track, truth, moving_deck)
                 flight.run(drop, pad, target)
                 flight.verify(target)
     finally:

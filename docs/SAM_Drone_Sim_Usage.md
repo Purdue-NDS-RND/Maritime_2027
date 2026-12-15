@@ -125,6 +125,26 @@ drop target. This workflow is for the isolated simulator. See
 [ArduPilot Precision Landing and Loiter](https://ardupilot.org/copter/docs/precision-landing-and-loiter.html)
 and the [MAVLink Landing Target protocol](https://mavlink.io/en/services/landing_target.html).
 
+### Replay a saved Gazebo image
+
+While the normal simulator is running, save a pad image with
+`make drone-camera MARKER_ID=0` from `simulation/`. Use the saved PNG and the
+`markers.csv` from the same run. From `simulation/`:
+
+```bash
+run_dir="logs/drone-sitl/$(cat logs/drone-sitl/latest-run.txt)"
+uv run --no-project --with opencv-python-headless==4.12.0.88 \
+  python drone/precision_vision.py --target pad --markers "$run_dir/markers.csv" "$run_dir"/camera-*.png
+```
+
+Replay runs offline, processes the PNGs in argument order, and prints the
+source, selected tag ID, camera-relative forward/right/down offset in meters,
+and age of the most recent valid result on the replay clock. Use `--target drop`
+to check ID 26. The live flight log records the same offset in its `vision`
+field and measures age from receipt of a Gazebo camera frame. Frames older than
+250 ms at processing time and duplicate or out-of-order Gazebo stamps produce
+no landing-target message. Both workflows use the simulated mount and intrinsics.
+
 ### Add wind or gusts
 
 Rebuild the image with `make drone-build` from `simulation/`, then run:

@@ -1683,6 +1683,18 @@ deck with 3–9 m/s gusts. Touchdown error was 0.13 m and the disarmed Iris
 rode the deck for a further 0.66 m. Evidence is in ignored
 `simulation/logs/drone-precision/flight-ZFzhAM/`.
 
+After extracting the landing vision, regression tests confirmed that IDs 0 and 1
+resolve to the same pad center, forward and right offsets have the expected
+signs, and missing, repeated, or stale frames produce no landing measurement.
+In one saved Gazebo image, the two independently solved offsets differed by
+0.003 m horizontally and 0.010 m in depth. On the full competition scene, the
+stationary-pad rerun tracked both IDs during LAND and disarmed within 0.001 m
+of the pad center. Evidence is in ignored
+`simulation/logs/drone-precision/flight-97kWko/`.
+The moving-deck rerun with gusts also tracked both pad IDs, disarmed 0.158 m
+from the deck center, and stayed on the deck as it moved a further 0.099 m.
+Evidence is in ignored `simulation/logs/drone-precision/flight-RrFol6/`.
+
 ## Standalone Wild Thumper simulator
 
 The Wild Thumper image passed Gazebo SDF validation and started with the
