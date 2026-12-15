@@ -3,4 +3,5 @@ __pycache__
 build
 install
 log
-*.env
+field.env
+sim.env

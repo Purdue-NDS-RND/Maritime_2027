@@ -42,7 +42,7 @@ class Executor:
         self.started = None
         self.settled_since = None
         self.final_reached = False
-        self.detail = "waiting for ArduPilot surface-boat heartbeat"
+        self.detail = "waiting for ArduPilot ground-rover or surface-boat heartbeat"
 
     def transition(self, state, detail):
         self.state, self.detail = state, detail
@@ -87,13 +87,25 @@ class Executor:
         if self.system is None:
             if not (kind == "HEARTBEAT"
                     and msg.autopilot == mavutil.mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA
-                    and msg.type == mavutil.mavlink.MAV_TYPE_SURFACE_BOAT):
+                    and msg.type in (mavutil.mavlink.MAV_TYPE_SURFACE_BOAT,
+                                     mavutil.mavlink.MAV_TYPE_GROUND_ROVER)):
+                if kind == "HEARTBEAT" and msg.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
+                    vehicle = mavutil.mavlink.enums['MAV_TYPE'].get(msg.type)
+                    autopilot = mavutil.mavlink.enums['MAV_AUTOPILOT'].get(msg.autopilot)
+                    self.detail = (f"Unsupported heartbeat: {vehicle.name if vehicle else msg.type}, "
+                                   f"{autopilot.name if autopilot else msg.autopilot} "
+                                   f"from {msg.get_srcSystem()}/{msg.get_srcComponent()}; "
+                                   "requires ArduPilot ground-rover or surface-boat firmware")
                 return False
             self.system, self.component = msg.get_srcSystem(), msg.get_srcComponent()
             self.link.target_system, self.link.target_component = self.system, self.component
         if (msg.get_srcSystem(), msg.get_srcComponent()) != (self.system, self.component):
             return False
         if kind == "HEARTBEAT":
+            if (msg.autopilot != mavutil.mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA
+                    or msg.type not in (mavutil.mavlink.MAV_TYPE_SURFACE_BOAT,
+                                        mavutil.mavlink.MAV_TYPE_GROUND_ROVER)):
+                return False
             self.last_heartbeat = now
             self.mode = msg.custom_mode
             self.armed = bool(msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)

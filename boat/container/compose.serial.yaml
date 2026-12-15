@@ -1,12 +1,8 @@
-# Optional Jetson-to-Pixhawk USB serial connection, separate from the shore RFD.
+# Optional serial access, selected by COMPOSE_FILE in the env file.
+# Application command and mission mount remain in the common compose.yaml.
 services:
   boat:
     devices:
-      - "${BOAT_SERIAL_DEVICE:?Set BOAT_SERIAL_DEVICE to the host Pixhawk device}:/dev/boat-pixhawk"
+      - "${BOAT_SERIAL_DEVICE:?Set BOAT_SERIAL_DEVICE in the selected env file}:/dev/boat-fcu"
     group_add:
-      - "${BOAT_SERIAL_GID:?Set BOAT_SERIAL_GID to the device numeric group ID}"
-    command: ["python3", "-m", "boat_app.node", "--ros-args",
-              "-p", "connection:=/dev/boat-pixhawk",
-              "-p", "baud:=${BOAT_BAUD:-115200}",
-              "-p", "http_host:=${BOAT_HTTP_HOST:-127.0.0.1}",
-              "-p", "http_port:=${BOAT_HTTP_PORT:-8091}"]
+      - "${BOAT_SERIAL_GID:?Set BOAT_SERIAL_GID in the selected env file}"

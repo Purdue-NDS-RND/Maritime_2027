@@ -17,7 +17,7 @@ import unittest
 from unittest.mock import patch
 
 from gcs.app.imports import import_points
-from gcs.scripts.record_buoys import PointFile, capture_position, output_lock
+from gcs.scripts.record_buoys import PointFile, capture_position, new_output, output_lock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +32,30 @@ def telemetry():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_numbered_sessions_preserve_existing_maps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = new_output(root)
+            self.assertEqual(first.name, 'buoy_1.json')
+            (root / 'buoy_8.json').write_text('retained')
+            (root / 'buoy_99.json.lock').touch()
+            (root / 'buoys.json').write_text('legacy')
+            second = new_output(root)
+            self.assertEqual(second.name, 'buoy_9.json')
+            self.assertEqual(new_output(root).name, 'buoy_10.json')
+            self.assertEqual(json.loads(second.read_text()), {'points': []})
+            self.assertEqual((root / 'buoy_8.json').read_text(), 'retained')
+            self.assertEqual((root / 'buoys.json').read_text(), 'legacy')
+
+    def test_color_modes_import_as_labeled_buoys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = PointFile(Path(directory) / 'map.json')
+            for color in ('red', 'green', 'unknown'):
+                output.append(POSITION, color)
+            imported = import_points(output.path.read_text())['buoys']
+            self.assertEqual([p['category'] for p in imported], ['red', 'green', 'unknown'])
+            self.assertEqual([p['object_type'] for p in imported], ['buoy', 'buoy', 'unknown'])
+
     def test_capture_rejects_stale_missing_and_invalid_gps(self):
         self.assertEqual(capture_position(telemetry()), POSITION)
         for field, value in [('stale', True), ('connection_state', 'error'),
@@ -59,14 +83,15 @@ class RecorderTests(unittest.TestCase):
             path = Path(directory) / 'map.json'
             output = PointFile(path)
             self.assertFalse(path.exists())
-            output.append(POSITION, 'red')
-            self.assertEqual(json.loads(path.read_text())['points'][0]['color'], 'red')
+            output.append(POSITION)
+            self.assertEqual(json.loads(path.read_text())['points'][0], POSITION)
             resumed = PointFile(path)
             with self.assertRaises(ValueError):
                 resumed.undo()
-            resumed.append({**POSITION, 'longitude': -4.035}, 'green')
+            resumed.append({**POSITION, 'longitude': -4.035})
             imported = import_points(path.read_text())
-            self.assertEqual([p['category'] for p in imported['buoys']], ['red', 'green'])
+            self.assertEqual([p['category'] for p in imported['buoys']], ['unknown', 'unknown'])
+            self.assertEqual([p['object_type'] for p in imported['buoys']], ['unknown', 'unknown'])
             resumed.undo()
             self.assertEqual(len(json.loads(path.read_text())['points']), 1)
             with self.assertRaises(ValueError):
@@ -80,7 +105,7 @@ class RecorderTests(unittest.TestCase):
             path.write_text(json.dumps(fixture))
             original = deepcopy(fixture)
             output = PointFile(path)
-            output.append(POSITION, 'blue')
+            output.append(POSITION)
             saved = json.loads(path.read_text())
             self.assertEqual(saved['points'][:-1], original['points'])
             self.assertEqual(saved['operator_note'], original['operator_note'])
@@ -94,7 +119,7 @@ class RecorderTests(unittest.TestCase):
             path = Path(directory) / 'map.json'
             path.write_text(json.dumps([{**POSITION, 'id': 'point_2'}]))
             output = PointFile(path)
-            output.append(POSITION, 'red')
+            output.append(POSITION)
             self.assertIsInstance(json.loads(path.read_text()), list)
             self.assertEqual(len(import_points(path.read_text())['buoys']), 2)
             for content in ('broken', '{"schema_version": 3}', '{"points": [null]}',
@@ -108,24 +133,24 @@ class RecorderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'map.json'
             output = PointFile(path)
-            output.append(POSITION, 'red')
+            output.append(POSITION)
             original = path.read_bytes()
             with patch('gcs.scripts.record_buoys.os.replace', side_effect=OSError('disk failure')):
                 with self.assertRaises(OSError):
-                    output.append(POSITION, 'green')
+                    output.append(POSITION)
             self.assertEqual(path.read_bytes(), original)
             self.assertEqual(len(output.points), 1)
             self.assertEqual(list(Path(directory).glob('.map.json*')), [])
             path.write_text('{"points": []}')
             with self.assertRaisesRegex(ValueError, 'changed outside'):
-                output.append(POSITION, 'green')
+                output.append(POSITION)
             self.assertEqual(path.read_text(), '{"points": []}')
             with output_lock(path):
                 with self.assertRaisesRegex(ValueError, 'Another recorder'):
                     with output_lock(path):
                         self.fail('second writer acquired lock')
 
-    def test_real_terminal_space_color_undo_and_http_failure(self):
+    def test_real_terminal_space_unknown_import_undo_and_http_failure(self):
         sample = telemetry()
         requests = []
         response_status = [200]
@@ -173,15 +198,27 @@ class RecorderTests(unittest.TestCase):
             try:
                 expect('Ready;')
                 os.write(master, b' ')
+                expect('Select r, g or u before pressing Space.')
+                self.assertFalse(path.exists())
+                self.assertEqual(requests, [])
+                os.write(master, b'r ')
                 expect('Saved #1 red')
                 os.write(master, b'g')
-                expect('Selected color: green')
+                expect('Mode: green')
                 # The helper intentionally ignores repeat Space within 0.75 s.
                 time.sleep(0.8)
                 os.write(master, b' ')
                 expect('Saved #2 green')
-                self.assertEqual(len(import_points(path.read_text())['buoys']), 2)
-                os.write(master, b'u')
+                imported = import_points(path.read_text())
+                self.assertEqual(len(imported['buoys']), 2)
+                self.assertEqual([p['category'] for p in imported['buoys']], ['red', 'green'])
+                time.sleep(0.8)
+                os.write(master, b'u ')
+                expect('Saved #3 unknown')
+                time.sleep(0.8)
+                os.write(master, b' ')
+                expect('Saved #4 unknown')
+                os.write(master, b'\x7f')
                 expect('Undid last capture')
                 before = path.read_bytes()
                 sample['gps_fix'] = 2
@@ -198,7 +235,7 @@ class RecorderTests(unittest.TestCase):
                 process.wait(timeout=3)
                 self.assertEqual(process.returncode, 0)
                 self.assertEqual(termios.tcgetattr(slave), previous_terminal)
-                self.assertEqual(requests, [('GET', '/api/telemetry')] * 4)
+                self.assertEqual(requests, [('GET', '/api/telemetry')] * 6)
             finally:
                 if process.poll() is None:
                     process.kill()

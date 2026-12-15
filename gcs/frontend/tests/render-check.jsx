@@ -19,8 +19,8 @@ for(const step of [1,2,3,4]){
  const nav=renderToStaticMarkup(<WorkflowNav {...props} step={step}/>);
  assert.match(nav,/Map/);assert.match(nav,/Configure/);assert.match(nav,/Build run/);assert.match(nav,/Review &amp; execute/);
  assert.doesNotMatch(html,/Planning mode|Single task|Competition run|Saved queue|Optional task overrides/);
- if(step===1){assert.match(html,/Load full competition map/);assert.match(html,/I reviewed the map — continue/);assert.match(html,/Map preparation/);assert.doesNotMatch(html,/Selected task templates|expanded_states/);assert.match(html,/Boundary extra room/);assert.match(html,/Regenerate/);assert.match(html,/Edit corners/);assert.doesNotMatch(html,/disabled=""[^>]*>I reviewed the map — continue/);}
- if(step===2){assert.match(html,/Hard exclusion/);assert.match(html,/Start, boundary/);assert.match(html,/Continue to Build run/);}
+ if(step===1){assert.match(html,/Load full competition map/);assert.match(html,/I reviewed the map — continue/);assert.match(html,/Map preparation/);assert.doesNotMatch(html,/Selected task templates|expanded_states/);assert.doesNotMatch(html,/Boundary extra room|Regenerate|Edit corners/);assert.doesNotMatch(html,/disabled=""[^>]*>I reviewed the map — continue/);}
+ if(step===2){assert.match(html,/Boundary extra room/);assert.match(html,/Regenerate/);assert.match(html,/Edit corners/);assert.match(html,/Hard exclusion/);assert.match(html,/Start, boundary/);assert.match(html,/Continue to Build run/);}
  if(step===3){assert.match(html,/Your run is empty/);for(const name of ['Gate','Slalom','Channel','Manual'])assert.match(html,new RegExp('＋ '+name));assert.doesNotMatch(html,/Task type|Hard exclusion/);assert.match(html,/disabled=""[^>]*>Generate run/);}
  if(step===4){assert.match(html,/disabled=""[^>]*>1. Validate route/);}
 }
@@ -54,6 +54,9 @@ const splitCards=[{id:'g',type:'gate',setup:{geometry_version:2,passages:[{id:'s
 const splitHtml=renderToStaticMarkup(<Planner {...props} step={3} selectedCard="s" draft={{...draft,steps:splitCards}}/>);
 assert.match(splitHtml,/run Slalom on its own/);
 assert.doesNotMatch(splitHtml,/Review adjacent shared crossings|Dodge Gate A Red \/ Dodge Gate A Green/);
+const transitGate=renderToStaticMarkup(<Planner {...props} step={3} selectedCard="g" draft={{...draft,steps:splitCards}}/>);
+assert.match(transitGate,/continues into the next task as soon as all its crossings are complete/);
+assert.doesNotMatch(gateHtml,/continues into the next task/);
 for(const tasks of [roles,{gate:Object.fromEntries(Object.entries(roles.slalom).slice(0,2))}]){
  const geometry=courseOverlay(map,tasks);assert.ok(geometry.lines.some(l=>l.kind==='arrow'));
  for(const p of [...geometry.lines.flatMap(l=>l.points),...geometry.labels.map(l=>l.position)])assert.ok(p.length===2&&p.every(Number.isFinite));
@@ -75,8 +78,8 @@ assert.match(cleanupHtml,/Mark 14 red\/green detections as buoys/);
 assert.match(cleanupHtml,/disabled=""[^>]*>I reviewed the map — continue/);
 assert.doesNotMatch(cleanupHtml,/Compile course →|Confirm Slalom|search details/);
 const missingBoundaryHtml=renderToStaticMarkup(<Planner {...props} step={1} draft={{...draft,planning_area:[]}}/>);
-assert.match(missingBoundaryHtml,/disabled=""[^>]*>I reviewed the map — continue/);
-assert.match(missingBoundaryHtml,/disabled=""[^>]*>Map checked — assign tasks manually/);
+assert.doesNotMatch(missingBoundaryHtml,/disabled=""[^>]*>I reviewed the map — continue/);
+assert.doesNotMatch(missingBoundaryHtml,/disabled=""[^>]*>Map checked — assign tasks manually/);
 const invalidBoundaryConfiguration=renderToStaticMarkup(<Planner {...props} step={2} draft={{...draft,planning_area:[]}}/>);
 assert.match(invalidBoundaryConfiguration,/disabled=""[^>]*>Continue to Build run/);
 const confirmedHtml=renderToStaticMarkup(<AssignmentReview candidate={proposal} assignments={{slalom:{roles:roles.slalom,status:'accepted'}}}/>);
@@ -99,3 +102,14 @@ const offlineModes=renderToStaticMarkup(<FlightMode status={modeStatus} stale={t
 assert.match(offlineModes,/Unknown/);assert.match(offlineModes,/disabled=""[^>]*>Set mode/);
 const armedLoiter=renderToStaticMarkup(<BoatControls status={{...modeStatus,speed_m_s:0}} stale={false}/>);
 assert.match(armedLoiter,/Upload the approved route/);assert.match(armedLoiter,/disabled=""[^>]*>Disarm/);
+
+const reviewDraft={...draft,steps:[{id:'internal-gate-id',type:'gate'},{id:'internal-slalom-id',type:'slalom'}],blocks:[{instance_id:'internal-slalom-id',instances:['internal-slalom-id'],waypoint_start:0,waypoint_end:2}],route_sections:[{instance_id:'internal-slalom-id',kind:'connector',leg:0}],waypoints:[draft.start,draft.start]};
+const reviewHtml=renderToStaticMarkup(<Planner {...props} step={4} draft={reviewDraft}/>);
+assert.match(reviewHtml,/Task 1: Gate → Task 2: Slalom/);
+assert.match(reviewHtml,/Connector to Task 2: Slalom/);
+assert.match(reviewHtml,/Task diagnostics · internal IDs/);
+assert.doesNotMatch(reviewHtml.split('Task diagnostics')[0],/internal-gate-id|internal-slalom-id/);
+
+const unrelatedMission=renderToStaticMarkup(<Planner {...props} step={4} draft={reviewDraft} status={{mission_id:'older-run',current_item:99,detail:'old mission failure'}}/>);
+assert.doesNotMatch(unrelatedMission,/old mission failure|actual waypoint <!-- -->99/);
+assert.match(unrelatedMission,/actual waypoint .*—/);

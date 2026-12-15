@@ -53,5 +53,6 @@ case "${1:-run}" in
         "${compose[@]}" down
         exit 1
         ;;
+    smoke) "${compose[@]}" exec -T rover python3 /opt/rover/lifecycle.py ;;
     *) echo "unknown rover action: $1" >&2; exit 2 ;;
 esac
