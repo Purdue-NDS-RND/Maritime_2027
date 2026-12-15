@@ -1615,6 +1615,17 @@ separate SITL flight at 5 m above takeoff, the downward camera decoded the
 resized Dodge gate tags and both tower IDs (24 and 25). All 64 existing simulator
 tests passed. Evidence is in ignored `simulation/logs/drone-sitl/tower-marker-check/`.
 
+The drop pad carries ArUco ID 26 inside an amber ring. In a separate Iris
+SITL flight, the downward camera decoded ID 26 at about 5 m above takeoff
+and captured the complete ring. The Iris then landed and disarmed. Evidence
+is in ignored `simulation/logs/drone-sitl/20261206T190855Z-ozW34c/`.
+
+The 609.6 mm square takeoff platform carries a 300 mm tag (ID 0) and a
+100 mm tag (ID 1). The generated tag patterns and orientation match the
+supplied layout cell for cell. The first course buoy now carries ID 27.
+The simulated camera decoded both takeoff tags at about 1.4 m above takeoff.
+Evidence is in ignored `simulation/logs/takeoff-platform-check/20261206T194716Z-1A80ZR/`.
+
 ## Standalone Wild Thumper simulator
 
 The Wild Thumper image passed Gazebo SDF validation and started with the
@@ -1624,3 +1635,24 @@ BlueBoat rejected a launch while the rover held the shared simulator ports.
 Evidence is in ignored `simulation/logs/rover-sitl/20261206T185606Z-kOpPIC/`.
 This check covers simulator startup and the port guard. Use an external MAVLink
 ground station for the standalone rover.
+
+## Branch integration validation (2026-12-14)
+
+Chrome loaded the full competition map with 23 buoys and six props, confirmed
+Gate, Slalom and Channel, and opened Configure and Build run. Planning boundary
+editing was available in Configure. The browser session sent no vehicle commands.
+The integration passed 190 GCS backend tests, 43 frontend tests and the production
+frontend build, 57 boat tests, 233 perception tests, and 89 simulator tests.
+
+In the flat Wild Thumper simulation, the boat API uploaded and verified a mission,
+entered AUTO, measured 8.45 m of Gazebo displacement, and completed in armed
+LOITER. An armed replacement upload succeeded, and Stop and Disarm completed.
+Wait for the normal ArduPilot pre-arm checks before starting the smoke mission.
+
+The Iris camera decoded takeoff ID 0 and course ID 27 at a 5 m hover. The Docker
+raycast demo covered all 23 scripted buoy positions. Live replay paired 30 Gazebo
+camera timestamps with Iris poses and accepted 30 generated detections of the
+visible buoy. The Iris completed a normal LAND and disarmed. The replay exercises
+simulated geometry and timing. Physical perception accuracy and vehicle operation
+remain unverified. Raw evidence is under ignored
+`simulation/logs/main-consolidation-20261214/`.

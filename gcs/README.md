@@ -6,6 +6,29 @@ keeps a large map beside the selected task editor and a compact ordered task
 strip above them. The map is primary during course and route review.
 Planning works offline; execution requires a fresh boat connection.
 
+The tactical workspace uses black/gray panels and blue selection/action accents. Amber
+clearance indicators and semantic task/status colors retain their original meaning. **Panel width** adjusts the workflow sidebar from 340 to
+720 px (capped to preserve the map on smaller desktops). **Expand map** gives
+the map priority in Build run. These display choices last for this page session.
+Required/preferred distances remain visible; **Clearance key** opens their
+explanation. Short task lists use the available editor height; long lists and
+advanced settings scroll within one content pane, with review controls outside it.
+On narrow screens the map and editor stack vertically.
+
+For a separate frontend preview while the normal GCS backend runs on port 8080:
+
+```bash
+cd gcs/frontend
+npm ci
+npm exec -- vite
+```
+
+Open <http://localhost:8082>. The loopback-only preview shares the running GCS
+backend, live telemetry and vehicle command interface, using its own fresh
+planner session. It does not restart the GCS, boat or simulator. Stop the
+preview with Ctrl+C. Use `npm test` and `npm run build` in this directory to
+check the frontend. Normal image startup remains `make -C gcs run` from the root.
+
 ## Startup and session state
 
 From the repository root:
@@ -14,10 +37,16 @@ From the repository root:
 make -C gcs run
 ```
 
-`run` builds the GCS image from the current checkout before starting it, using
-Docker's cache when inputs have not changed. It serves the production frontend
-and backend together, with the normal boat HTTP connection and passive telemetry.
-`make -C gcs build` remains available to build without starting the application.
+`run` starts the existing local GCS image without building or pulling images.
+It serves the production frontend and backend together, with the normal boat
+HTTP connection and passive telemetry. Build once before first use, and rebuild
+explicitly after source changes with `make -C gcs build`. Prepare the image
+before heading outdoors; if it is missing, `run` fails rather than downloading
+or building it. The installed image determines the running application version.
+From inside `gcs/`, simply use `make run` with or without hardware attached.
+Open **Connections** to select **Simulator** or **Field**, edit its API address,
+telemetry transport/device, baud and IDs, then **Apply & connect**. Settings are
+remembered. Missing hardware leaves the link disconnected while the app stays usable.
 
 Open <http://localhost:8080>. Each page starts empty. **New run**, reload, another
 tab and backend restart discard planner maps, assignments, routes, reviews,
@@ -33,12 +62,10 @@ uploaded boat mission. Live boat status and Hold / Stop remain available.
    Loading also suggests a four-corner planning boundary rotated to fit the
    entire map, with **10 m extra room** on each side. It includes mapped objects,
    native physical footprints, station annotations and any known start (fresh
-   live position when available). Review this amber outline before **I reviewed
-   the map — continue**; the same action confirms the objects and boundary.
-   **Extra room (m)** and **Regenerate** rebuild it after corrections;
-   **Edit corners** lets you drag numbered corners, and **Draw manually** starts
-   a replacement polygon. **Undo corner** removes its last point. Crossing or
-   collapsed outlines must be corrected before confirming the map.
+   live position when available). The amber outline appears immediately; Map
+   confirms object review only. Unknown-type objects display gray regardless of
+   their recorded color; assigning a known type restores their normal display
+   color. This does not change their stored observations or clearance geometry.
    The suggestion cannot infer shorelines or permitted water from observations.
    Reviewed boundaries stay fixed as the boat moves or tasks change; correcting
    them revokes the generated route and requires fresh validation/approval.
@@ -52,8 +79,11 @@ uploaded boat mission. Live boat status and Hold / Stop remain available.
    **Speed & clearance / LiDAR towers / Start & limits** categories; selecting a
    tower on the map opens its category. Continue stays pinned below the settings.
    Drawing tools open the map automatically; inputs remain in this page session.
-   The map-reviewed boundary is already populated here. The same boundary tools
-   remain available for corrections. Changing extra room takes effect only on
+   The automatically suggested boundary is already populated here. Boundary
+   controls appear only in Configure: **Extra room (m)** and **Regenerate** rebuild
+   the suggestion; **Edit corners** moves existing corners; **Draw manually**
+   replaces the polygon; **Undo corner** removes its last point. Correct crossing
+   or collapsed outlines before continuing to Build run. Changing extra room takes effect only on
    **Regenerate**, which replaces the current outline and fits it in the map.
 3. **Build run:** use the direct **＋ Gate / Slalom / Channel / Manual** buttons.
    To include the starting gate, add **Gate** first, then **Slalom**. Gate owns
@@ -120,7 +150,16 @@ map is the primary operator scene; the small slalom map is regression coverage.
 
 Gate and Slalom always produce separate task blocks. There is no shared-crossing
 confirmation or second starting-gate requirement inside Slalom. A combined run
-continues from the Gate endpoint into Slalom; only its final task settles in HOLD and then enters LOITER.
+continues after the Gate's last required crossing into Slalom; an intermediate
+Gate does not travel to its standalone stopping point. Only the final task uses
+its selected finish region and settles in HOLD before entering LOITER. This
+avoids overshooting the first turn on compact practice layouts. Before a task's
+first passage, a safe return approach may cross passage lines backward without
+earning progress; every required crossing must still occur forward, on its
+assigned side and in order. After the task begins, reverse crossings remain
+invalid. Obstacles, required clearance and planning boundaries apply throughout.
+Search-limit feedback names the failed card and next required passage where
+available; exhaustion still does not prove physical blockage.
 For a stop between tasks, generate and execute a Gate-only run, then separately
 review and generate Slalom from the boat's fresh position. Earlier Slalom cards
 that still begin with a gate must be corrected and reviewed before generation.
@@ -129,6 +168,9 @@ that still begin with a gate must be corrected and reviewed before generation.
 
 The Linux terminal helper `gcs/scripts/record_buoys.py` saves the boat's current
 GPS position into the same simple points JSON accepted by **Import JSON / CSV**.
+Select red, green or unknown in the terminal before capturing. Red/green captures
+import as labeled buoys; unknown captures import as gray unknown objects.
+Review colors, types and task roles later in the GCS.
 It needs only Python 3 on the desktop and a running GCS with live passive
 telemetry. The boat mission API can be offline; the helper only makes
 `GET /api/telemetry` requests and writes the selected local file.
@@ -141,27 +183,34 @@ telemetry. The boat mission API can be offline; the helper only makes
 2. In a separate terminal, from the repository root, run:
 
    ```bash
-   python3 gcs/scripts/record_buoys.py \
-     --output simulation/logs/field-survey/buoys.json
+   python3 gcs/scripts/record_buoys.py
    ```
 
+   Each launch creates a new `gcs/recordings/buoy_N.json` in this checkout,
+   regardless of the terminal's working directory. It scans existing numbered
+   JSON names and uses the highest number plus one (starting at `buoy_1.json`).
+   The terminal prints the chosen path. Older files are preserved, including
+   `buoys.json`. The directory is ignored by Git.
+   Use `--output PATH` to select another file; relative overrides use the
+   terminal's working directory. Existing files at the old
+   `simulation/logs/field-survey/buoys.json` path remain untouched.
    The default GCS is `http://127.0.0.1:8080`. Use `--gcs-url http://HOST:PORT`
    for another running GCS. Focus this terminal while recording; Space does not
    need Enter. No GCS rebuild is needed for this standalone helper.
-3. Drive to the intended observation position, settle, select the buoy color,
-   then tap **Space** once. `r` = red, `g` = green, `b` = blue, `y` = yellow,
-   `o` = orange, `p` = purple, `c` = cyan, `k` = black, `w` = white,
-   `z` = zebra, `n` = brown, `?` = unknown. Red is initially selected;
-   `--color green` changes the initial choice. The color remains selected until
-   changed. Each successful capture prints its count, coordinates, GPS fix and
+3. Press **r** for red, **g** for green or **u** for unknown. You must select
+   a mode before the first capture; it stays selected until you change it.
+   Drive to the intended observation position, settle, then tap **Space** once.
+   Each successful capture prints its count, color, coordinates, GPS fix and
    vehicle IDs and immediately saves the file.
-4. Press **u** to undo the last capture from this invocation. Press **q** or
-   **Ctrl-C** to exit. Restart with the same `--output` to append more points;
-   undo never removes points that existed when this invocation started.
-5. In the browser's Map step, import `simulation/logs/field-survey/buoys.json`.
-   Review/correct positions and classify objects, then use **Find course** and
-   review task suggestions through the normal full-map workflow. The helper
-   does not modify an already-open GCS map; reimport the file after more captures.
+4. Press **Backspace** to undo the last capture from this invocation. Press **q**
+   or **Ctrl-C** to exit. To append to an earlier file, restart with
+   `--output gcs/recordings/buoy_1.json` (using your actual filename).
+   Undo never removes points that existed when this invocation started.
+5. In the browser's Map step, import the numbered file printed by the helper.
+   Review/correct positions, colors and object types, then use **Find course**
+   and review task suggestions or assign tasks manually. The helper does not
+   modify an already-open GCS map; reimport the file after more captures.
+   Resuming an existing recorder file preserves earlier points and labels.
 
 Space requests the latest GCS position and requires live telemetry, a 3D GPS
 fix or better, and heartbeat/position/GPS ages within three seconds including
@@ -304,6 +353,30 @@ restored. Map edits invalidate recognition and routes; settings changes preserve
 recognition while invalidating routes. **Measurements & search details** reports
 bounded-search limits and costs, which are not probabilities.
 
+Recognition rejects slalom entrance/exit segments that intersect each other or
+nonadjacent interior progression segments. Ranking balances reference spacing
+with local travel direction and gates opening across that direction. It does
+not require a straight row: curved, staggered and uneven courses remain supported.
+Scores compare proposals, not probabilities; inspect assignments before confirming.
+Recognition is not route validation.
+
+During **Clean up**, drag any object to correct its GPS position, including towers, docks and
+polygon obstacles. Polygon moves translate the entire footprint without resizing. Right-click empty map space and choose a colored buoy to place it with
+both color and type already set. Right-click an existing buoy or unknown point to
+relabel it, or choose **Edit details**. Red and green appear first; other buoy
+colors are also available. Escape, clicking outside, or moving the map closes the
+menu. Click any object and press **Delete** or **Backspace** to
+remove it; typing in an editor field never deletes the selected object. These shortcuts are available only during Clean up. Each saved change can
+be reversed with **Undo map edit** or reapplied with **Redo map edit**. Original
+observations remain available for comparison; edited maps need fresh task/route
+review. The existing Add object and detailed editor remain available.
+
+**Save course → Save labeled map to GPS recordings** writes the current object
+map, including corrected colors, types and positions, to a new JSON file under
+`gcs/recordings/`. It preserves existing recordings and does not save routes or
+execution approval. Import that file normally to reuse the labels. Compose mounts
+this directory at `/recordings`; custom deployments can set `GCS_RECORDINGS`.
+
 See [map compiling](../docs/map_compiling.md) for the complete workflow, profile
 measurements, scoring assumptions, file format and session APIs.
 
@@ -344,6 +417,13 @@ does not establish movement or physical-boat acceptance. See
 
 ## Live map telemetry
 
+**Go to boat** in the map toolbar centers the map on the most recently reported
+boat position while keeping the current zoom. It works without a course map and
+does not enable automatic following. The button is disabled until usable
+coordinates arrive. Stale telemetry and unavailable/stale GPS fixes are labeled
+below the map; centering on a reported position does not establish its accuracy
+or authorize a vehicle command. **Full course** restores the course overview.
+
 ### Field connections: RFD telemetry and Jetson mission API
 
 The selected field topology uses two independent links:
@@ -362,24 +442,25 @@ RFD model, wiring, radio settings, port assignment and physical performance
 remain to be checked on the actual hardware. See the
 [boat field setup](../boat/README.md#jetson-field-connections).
 
-On the **shore computer**, from `gcs/`:
+On the **shore computer**, from `gcs/`, build once before heading outdoors
+(and explicitly after application updates):
 
 ```bash
-cp field.env.example field.env
-ls -l /dev/serial/by-id/
-# Choose the RFD's stable device path; find its group with:
-stat -Lc %g /dev/serial/by-id/YOUR_SHORE_RADIO
+make build
 ```
 
-Edit `field.env`: set `GCS_BOAT_URL` to the Jetson's private LAN address and
-HTTP port, `GCS_SERIAL_DEVICE` to the shore RFD path, `GCS_SERIAL_GID` to the
-numeric group above, and match the actual radio host baud and Pixhawk IDs.
-The example address and device are placeholders, not discovered hardware.
-Then start the GCS:
+Then start the same way for offline planning, simulator or field use:
 
 ```bash
-make ENV_FILE=field.env SERIAL=1 run
+make run
 ```
+
+No radio, simulator or Jetson is required to boot. In **Connections**, select
+**Field**, enter the Jetson API address when available, and choose **Serial / RFD**.
+Plug in the radio, click **Refresh devices**, select its `/dev/serial/by-id/` path,
+set the radio baud (115200 for the current bench radio) and vehicle/component IDs
+(1/1 for the current controller), then **Apply & connect**. To use simulation,
+select **Simulator** and **Apply & connect** in the same dialog.
 
 Open `http://localhost:8080`, then **Connections** beside the vehicle indicator.
 The bottom **Connection details** panel retains compact active-link diagnostics.
@@ -407,22 +488,25 @@ not confirmation of upload/start success; inspect the boat operation result.
 Environment variables seed the first connection configuration. After initialization,
 `/data/connections.json` takes precedence, including after container restart.
 Change the active shore connections in **Connections** without restarting the
-GCS. Initial Docker USB device exposure and group access still require the
-serial overlay and container recreation; a plain restart does not reload
-Compose environment files. The Jetson boat application's own transport settings
+GCS. The normal Linux container binds the host device directory read-only and
+permits USB serial device access (ttyUSB/ttyACM) for the host dialout group.
+New USB devices appear without recreating the container; missing devices are
+reported in the dialog. This does not use privileged mode. The Jetson boat application's own transport settings
 remain startup settings. The GCS starts every page/restart with an empty planning
 session and never replays commands on reconnect.
 Stop the field GCS with:
 
 ```bash
-make ENV_FILE=field.env SERIAL=1 down
+make down
 ```
 
-`field.env` is ignored by Git. `ENV_FILE` and `SERIAL=1` also work with `build`;
-a new data directory with default `make run` seeds simulator connections.
-An existing data directory retains its saved active settings. To use a host radio
-forwarder instead, omit `SERIAL=1` and put its separate UDP input in
-`GCS_MAVLINK_CONNECTION` in the environment file.
+Connection profiles in the web app are the normal configuration interface.
+`field.env` remains an optional first-start seed via `ENV_FILE=field.env`;
+saved profiles take precedence. `ENV_FILE` defaults to empty and `SERIAL` to `0`.
+The legacy `SERIAL=1` overlay is optional and requires its configured radio to
+exist at startup. It is unnecessary for the standard Linux USB serial setup.
+If a radio uses a group other than dialout, set `GCS_SERIAL_GID` to that numeric
+group when launching; the default launcher discovers the host dialout group.
 
 The boat HTTP API has no authentication or encryption by default. Use an
 isolated, trusted control LAN and bind the boat to its intended interface;
@@ -436,11 +520,10 @@ Jetson image compatibility or real-boat acceptance is implied by configuration.
 initial environment settings differ from those defaults. Enter the Jetson's
 HTTP(S) origin, then choose UDP (`udpin:ADDRESS:PORT`) or Serial / RFD with the
 device path available **inside the GCS container**, baud and expected IDs.
-`/dev/gcs-radio` is the serial overlay's container path, regardless of its
-host `/dev/serial/by-id/...` name. **Refresh devices** lists visible serial
-ports and retains a configured missing path with its availability/permissions.
-A reconnect cannot add a host device that Docker has not exposed. USB replugging
-may require container recreation if the mapped device's number changes.
+Use the host `/dev/serial/by-id/...` path with normal `make run`. **Refresh devices**
+lists visible serial ports and retains a configured missing path with its
+availability/permissions. If an older saved profile uses `/dev/gcs-radio`, change
+it to the radio's by-id path and apply once; that alias belongs to the legacy overlay.
 
 Selecting a profile or typing changes only the dialog draft:
 
@@ -542,31 +625,15 @@ telemetry can work while the boat mission HTTP API is unavailable.
 | `GCS_MAVLINK_COMPONENT_ID` | `1` | Selected autopilot component |
 | `GCS_IMAGE` | `maritime-gcs:latest` | Image for build/run |
 
-For example, `GCS_MAVLINK_CONNECTION=udpin:127.0.0.1:14552 make run` selects a
-different MAVProxy output, which must already be configured to forward there.
-Restart the GCS to apply connection settings. The backend retries device-open
-and read errors once per second; freshness expires after 3 s without heartbeat
-or position. GPS fix/age is reported separately from position freshness.
+These are backend fallback defaults for a fresh data directory. Saved web-app
+profiles take precedence. Configure normal connections through **Connections**;
+the backend retries device-open/read errors once per second. Freshness expires
+after 3 s without heartbeat or position; GPS fix/age is reported separately.
 
-For an RFD900, normally have a host MAVLink forwarder own the USB radio and send
-UDP to the GCS. This requires no USB access inside the container. Alternatively,
-direct serial access is available through the optional Compose override:
-
-```bash
-# From gcs/, after building the image. Example host baud: verify your radio.
-export GCS_SERIAL_DEVICE=/dev/serial/by-id/your-radio
-export GCS_SERIAL_GID=$(stat -Lc %g "$GCS_SERIAL_DEVICE")
-export GCS_MAVLINK_BAUD=57600
-HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose \
-  -f container/compose.yaml -f container/compose.serial.yaml up --no-build
-```
-
-Use the same two Compose files with `down` to stop that setup. The override maps
-the selected host device to `/dev/gcs-radio` and passes its numeric group to the
-non-root app. After physically replugging a directly mapped USB radio, recreate
-the container if the host device identity changes. Host forwarding avoids that
-container device-remapping issue. For running the backend outside Docker, set
-`GCS_MAVLINK_CONNECTION=/dev/serial/by-id/your-radio` and the matching baud.
+The normal Linux Compose setup supports direct USB serial hotplug without
+requiring a device at startup. A host MAVLink forwarder can alternatively own
+the radio and send UDP; select its UDP endpoint in **Connections**.
+For running the backend outside Docker, serial access needs host user permissions.
 
 Radio telemetry does not prove mission identity or completion; `/api/status`
 retains boat-owned mission status. Snapshot and stream semantics are detailed
@@ -592,10 +659,11 @@ remain unqualified.
 - `GET /api/status` and mission commands retain their existing boat HTTP path.
 - Application lifespan starts/stops the reader. Missing serial devices, occupied
   ports and read errors are reported in snapshots and retried after one second.
-  Direct USB remapping after replug can require container recreation.
+  Normal Linux startup sees USB replugged devices through the directory bind;
+  only the legacy fixed-device overlay can require container recreation.
 
 Only the configured system/component is accepted. A matching ArduPilot
-surface-boat heartbeat is required before using its position or GPS messages.
+ground-rover or surface-boat heartbeat is required before using its position or GPS messages.
 `GLOBAL_POSITION_INT` supplies estimated WGS84 latitude/longitude (1e7 scale),
 heading (100 scale) and horizontal speed from velocities (100 scale). Invalid
 coordinates are rejected. Unavailable heading/velocity becomes null without
@@ -673,3 +741,37 @@ click **Add boundary corners**, click corners around the entire intended run
 and boat start, then **Done / cancel tool**. Use **Review run geometry on map**
 to check the tasks before confirming them. Shared entrance confirmation becomes
 available after all selected task reviews and **Review shared entrance gate**.
+
+
+The complete Run builder GCS source is maintained on `dev/rover-validation`.
+Rebuilding this checkout preserves the planner interface, connection profiles,
+flight-mode header and map workflow. Both ArduPilot ground rovers and surface
+boats use the same position/heading marker and reviewed mission workflow.
+The live marker comes from the passive MAVLink connection, independently of
+boat HTTP status; a live mission connection alone does not establish fresh map
+telemetry. Unrelated vehicles, wrong source IDs and stale telemetry remain
+rejected. See the simulator guide for the isolated Gazebo rover environment.
+
+### Image source identity
+
+`dev/rover-validation` is self-contained for the run-builder UI and its backend.
+Both ArduPilot ground-rover and surface-boat telemetry use the same map marker
+and mission workflow. Build/run from this branch; no other branch is required.
+Normal builds stamp the source commit, branch and dirty status. See the
+[image identity checks](../simulation/docs/USING_THE_SIM.md#verify-which-source-an-image-runs)
+to compare the running container ID with the tag and inspect its source labels.
+
+### Command-result polling and run review
+
+The browser polls unresolved command results sequentially. Each read has a
+5.5-second timeout; failed reads are retried after the polling pass, with a
+one-second delay between passes. Completed, failed, cancelled and unknown-outcome
+results remain visible without further polling. Changing the command list or
+leaving the page cancels the pending read; polling never resends vehicle commands.
+Unknown outcomes still require inspecting the actual vehicle state before retrying.
+
+Run review identifies tasks by their position and name (for example, `Task 2:
+Slalom`), including connector destinations. Full internal task IDs are available
+in the expandable diagnostics. Live waypoint counts and execution details appear
+only when the vehicle mission matches the reviewed mission. Command polling and
+the run summary are maintained in separate frontend modules.

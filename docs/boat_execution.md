@@ -8,7 +8,7 @@ passage. The local-file path remains independently testable.
 ## Interfaces and ownership
 
 One ROS 2 node named `boat_mission` owns a direct `pymavlink` connection, using
-source system 245/component 191. The first ArduPilot surface-boat heartbeat
+source system 245/component 191. The first ArduPilot ground-rover or surface-boat heartbeat
 selects its target system/component. Other sources cannot change its progress
 or complete requests. The example uses the unchanged simulator port 14551.
 

@@ -1,10 +1,14 @@
 from copy import deepcopy
+import json
 
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
+from maritime_perception.async_test import run_replay
+from maritime_perception.camera_timing import IMX519_LED_BENCH, IMX519_LED_CONTROLS, gpio_led_bench_stamp
 from maritime_perception.contracts import VehicleState
+from maritime_perception.replay import line, replay_session, write_json
 from maritime_perception.timing import ClockMapper, PoseProvider
 from maritime_perception.validation import Unavailable
 
@@ -84,6 +88,62 @@ def test_clock_offset_drift_and_unknown(settings):
     assert clock.at(stamp, "survey_utc")[0] == stamp+10_020_000
     with pytest.raises(Unavailable, match="unmapped_clock"):
         clock.at(stamp, "camera_unknown")
+
+
+@pytest.fixture
+def bench_frame(events):
+    frame = deepcopy(next(e["data"] for e in events if e["kind"] == "frame"))
+    stamp = frame["stamp_ns"]
+    frame.update(stamp_ns=100_000_000, stamp_semantics="gstreamer_running_time_unverified",
+                 capture_session_id="capture_led", clock_id="gstreamer_capture_led", synthetic=False,
+                 pipeline_base_time_ns=900_000_000, gst_minus_host_low_ns=99_000, gst_minus_host_high_ns=101_000,
+                 arrival_unix_ns=stamp+150_000_000, arrival_monotonic_ns=1_081_638_818,
+                 image_domain="rectified", negotiated_size=[3840, 2160], negotiated_fps="17/1",
+                 input_image_size=[1280, 720], requested_controls=dict(IMX519_LED_CONTROLS))
+    return frame
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"gst_minus_host_low_ns": None}, "clock_bracket_unavailable"),
+    ({"pipeline_base_time_ns": 900_000_001}, "pipeline_base_time_changed"),
+    ({"requested_controls": dict(IMX519_LED_CONTROLS, publish_hz=2.0)}, "camera_mode_mismatch"),
+    ({"arrival_monotonic_before_ns": 1_090_000_000}, "utc_bracket_invalid"),
+])
+def test_gpio_led_bench_requires_matching_clock_and_camera_mode(bench_frame, change, reason):
+    with pytest.raises(Unavailable, match=reason):
+        gpio_led_bench_stamp(dict(bench_frame, **change), 900_000_000)
+
+
+def test_gpio_led_bench_replay_and_async_use_same_corrected_pose_time(tmp_path, settings, events, bench_frame):
+    settings["source_mode"] = "recorded"
+    mapping = dict(model=IMX519_LED_BENCH, pipeline_base_time_ns=900_000_000, pose_clock_verified=True,
+                   independent_sigma_s=.020, shared_sigma_s=.030, mapping_id="test-led")
+    settings["clocks"][bench_frame["clock_id"]] = mapping
+    with pytest.raises(Unavailable, match="requires_recorded_camera_session"):
+        ClockMapper(settings["clocks"], source_mode="hardware")
+    with pytest.raises(Unavailable, match="pose_clock_unverified"):
+        ClockMapper({bench_frame["clock_id"]: dict(mapping, pose_clock_verified=False)}, source_mode="recorded")
+
+    original = next(e["data"] for e in events if e["kind"] == "frame")
+    assert gpio_led_bench_stamp(bench_frame, 900_000_000) == original["stamp_ns"]
+    settings["calibration"].update(width=1280, height=720)
+    bench_frame["source_image_size"] = [1280, 720]
+    session = tmp_path/"bench"
+    session.mkdir()
+    write_json(session/"config.json", settings)
+    source = [e for e in events if e["kind"] == "vehicle_state"][:2]
+    source.append(dict(kind="frame", data=bench_frame))
+    (session/"measurements.jsonl").write_text("".join(line(e) for e in source))
+
+    replay_session(session, tmp_path/"replay")
+    run_replay(session, tmp_path/"async")
+    for name in ("replay", "async"):
+        report = json.loads((tmp_path/name/"reports.jsonl").read_text())
+        assert any(d.get("reason") == "gpio_led_bench_exposure_estimate" for d in report["diagnostics"])
+        assert not [d for d in report["diagnostics"] if d["status"] == "rejected"]
+        observations = [json.loads(row) for row in (tmp_path/name/"observations.jsonl").read_text().splitlines()]
+        assert len(observations) == 3
+        assert all(row["stamp_ns"] == original["stamp_ns"] for row in observations)
 
 
 @pytest.mark.parametrize("field,value,reason", [("quaternion_xyzw", [0, 0, 0, 0], "invalid_quaternion"),

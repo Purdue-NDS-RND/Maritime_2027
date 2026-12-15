@@ -455,6 +455,7 @@ From `simulation/` on the graphical desktop:
 make rover-build
 make rover-run
 make rover-logs
+make rover-smoke  # with the boat app running from make -C ../boat sim
 make rover-down
 ```
 
@@ -467,5 +468,9 @@ Use `SIM_GPU=mesa make rover-run` for Mesa graphics,
 
 The rover and BlueBoat use the same host physics and MAVLink ports. Stop one
 before starting the other. The rover publishes MAVLink on UDP 14550 and 14551
-and writes each run under `logs/rover-sitl/`. Use an external MAVLink ground
-station for this standalone simulator.
+and writes each run under `logs/rover-sitl/`. The boat application also accepts
+the ArduPilot ground-rover heartbeat. With the boat API running on loopback
+port 8091, `make rover-smoke` runs a short northbound mission in the flat world,
+checks GPS and Gazebo displacement, and verifies armed LOITER, replacement
+upload and Stop in HOLD. It leaves the rover armed in HOLD. Use `make -C ../boat
+disarm` when finished.

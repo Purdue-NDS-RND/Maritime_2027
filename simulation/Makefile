@@ -17,7 +17,8 @@ build:
 # Rebuild application/plugin sources over verified immutable source checkouts.
 # Uses the installed canonical runtime as its verified dependency base.
 build-cached:
-	docker build -f container/Dockerfile.cached \
+	../scripts/with-build-provenance.sh docker build -f container/Dockerfile.cached \
+		--build-arg MARITIME_SOURCE_REVISION --build-arg MARITIME_SOURCE_BRANCH --build-arg MARITIME_SOURCE_DIRTY \
 		--build-arg BASE_IMAGE="$${BASE_IMAGE:-maritime-sim:latest}" \
 		-t "$${SIM_IMAGE:-maritime-sim:latest}" .
 
@@ -60,6 +61,10 @@ drone-build drone-run drone-down drone-logs drone-gui drone-console drone-valida
 drone-camera:
 	./drone/run.sh camera $(if $(MARKER_ID),--expect "$(MARKER_ID)")
 
-.PHONY: rover-build rover-run rover-down rover-logs
-rover-build rover-run rover-down rover-logs:
+.PHONY: rover-build rover-run rover-down rover-logs rover-smoke
+rover-build rover-run rover-down rover-logs rover-smoke:
 	./rover/run.sh $(patsubst rover-%,%,$@)
+
+.PHONY: drone-raycast-build drone-raycast-demo drone-raycast-live
+drone-raycast-build drone-raycast-demo drone-raycast-live:
+	./drone/run.sh $(patsubst drone-%,%,$@)

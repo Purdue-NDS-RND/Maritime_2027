@@ -75,7 +75,7 @@ def run(args, ros_args, faults):
                     self.done = self.next == len(self.schedule)
                 else:
                     results = self.runner.tick(now, published_ns=time.time_ns())
-                    self.output.write(results)
+                    self.output.write(results, self.runner)
                     for report, _ in results:
                         self.publisher.publish(String(data=line(report).strip()))
                 if now-self.started >= round(args.duration_s*1e9):

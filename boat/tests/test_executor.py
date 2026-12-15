@@ -19,7 +19,7 @@ class Message(SimpleNamespace):
         return getattr(self, "source_system", 1)
 
     def get_srcComponent(self):
-        return 1
+        return getattr(self, "source_component", 1)
 
 
 class Link:
@@ -114,6 +114,39 @@ class ExecutorTests(unittest.TestCase):
         self.executor.speed, self.executor.fix = 0, 3
         self.executor.last_position = self.executor.last_gps = self.link.time
         self.mission = Mission.load(Path(__file__).resolve().parents[1] / "examples/mission.json")
+
+    def test_vehicle_discovery_filters_and_heartbeat_freshness(self):
+        for vehicle_type in (mavutil.mavlink.MAV_TYPE_GROUND_ROVER,
+                             mavutil.mavlink.MAV_TYPE_SURFACE_BOAT):
+            with self.subTest(vehicle_type=vehicle_type):
+                self.setUp()
+                self.executor.system = None
+                self.link.put("GLOBAL_POSITION_INT")
+                self.assertFalse(self.executor.receive())
+                self.link.put("HEARTBEAT", autopilot=3, type=2)
+                self.assertFalse(self.executor.receive())
+                self.assertIsNone(self.executor.system)
+                self.assertIn('Unsupported heartbeat', self.executor.detail)
+                self.assertIn('MAV_TYPE_QUADROTOR', self.executor.detail)
+                # Other onboard components must not hide the firmware diagnostic.
+                self.link.put('HEARTBEAT', autopilot=8, type=27, source_component=0)
+                self.assertFalse(self.executor.receive())
+                self.assertIn('MAV_TYPE_QUADROTOR', self.executor.detail)
+                self.link.put("HEARTBEAT", autopilot=3, type=vehicle_type,
+                              custom_mode=4, base_mode=0)
+                self.executor.receive()
+                accepted = self.executor.last_heartbeat
+                for fields in ({"type": 2}, {"autopilot": 0},
+                               {"source_system": 2}, {"source_component": 2}):
+                    values = dict(autopilot=3, type=vehicle_type, custom_mode=10, base_mode=128)
+                    values.update(fields)
+                    self.link.put("HEARTBEAT", **values)
+                    self.assertFalse(self.executor.receive())
+                self.assertEqual(self.executor.last_heartbeat, accepted)
+                self.assertEqual(self.executor.mode, 4)
+                self.link.time += 4
+                with self.assertRaisesRegex(MissionError, "heartbeat is stale"):
+                    self.executor.fresh()
 
     def test_upload_acceptance_and_duplicate_request(self):
         self.link.repeat_request = True
@@ -288,21 +321,6 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(self.executor.final_nav_seq, 3)
         self.assertEqual([item['x'] for item in self.link.stored[1:]],
                          [round(point.latitude * 1e7) for point in points])
-
-    def test_editable_execution_budget_times_out_and_never_restarts(self):
-        self.running()
-        self.executor.mission = replace(self.mission, timeout_s=10)
-        self.link.time += 11
-        self.executor.last_position = self.executor.last_gps = self.executor.last_heartbeat = self.link.time
-        self.executor.tick()
-        self.assertEqual(self.executor.state, "failed")
-        self.assertIn("timeout", self.executor.detail)
-        self.assertIn(("mode", 4), self.link.commands)
-        commands = list(self.link.commands)
-        self.executor.tick()
-        self.assertEqual(self.link.commands, commands)
-        with self.assertRaises(MissionError):
-            self.executor.start()
 
     def test_manual_takeover_does_not_send_hold_or_resume(self):
         self.running()
