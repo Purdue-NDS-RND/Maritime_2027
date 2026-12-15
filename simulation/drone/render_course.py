@@ -19,6 +19,7 @@ COURSE_MARKER_SIDE_M = 0.48
 TAKEOFF_PLATFORM_SIDE_M = 0.6096
 DROP_MARKER_SIDE_M = 1.2
 SURFACE_OFFSET_M = 0.002
+DECK_HEIGHT_M = 0.16
 
 
 def add_marker_visual(link, marker_id, height, size, *, north=0, quiet_zone=True):
@@ -116,6 +117,74 @@ def add_drop_target_ring(link, height, radius):
     """))
 
 
+def make_moving_deck(world):
+    model = world.find("model[@name='takeoff_platform']")
+    model.find("static").text = "false"
+    model.find("link").append(ET.fromstring("""
+      <collision name="deck_surface">
+        <pose>0 0 -0.06 0 0 0</pose>
+        <geometry><box><size>1.1 1.3 0.12</size></box></geometry>
+      </collision>
+    """))
+    model.find("link").append(ET.fromstring(f"""
+      <visual name="deck_hull">
+        <pose>0 0 {-DECK_HEIGHT_M / 2} 0 0 0</pose>
+        <geometry><box><size>1.1 1.3 {DECK_HEIGHT_M}</size></box></geometry>
+        <material><ambient>0.04 0.19 0.36 1</ambient><diffuse>0.04 0.19 0.36 1</diffuse></material>
+      </visual>
+    """))
+    model.append(ET.fromstring(f"<pose>0 0 {DECK_HEIGHT_M} 0 0 0</pose>"))
+    model.append(ET.fromstring("""
+      <joint name="drift" type="prismatic">
+        <parent>world</parent><child>platform</child>
+        <axis><xyz>1 0 0</xyz><limit><lower>-0.1</lower><upper>1.3</upper></limit></axis>
+      </joint>
+    """))
+    model.append(ET.fromstring("""
+      <plugin filename="gz-sim-joint-controller-system"
+              name="gz::sim::systems::JointController">
+        <joint_name>drift</joint_name>
+        <topic>/iris/deck/drift_velocity</topic>
+      </plugin>
+    """))
+    # Raise the Iris spawn by the deck height and preserve its heading.
+    spawn = world.find("include[name='iris']/pose")
+    coords = spawn.text.split()
+    coords[2] = f"{float(coords[2]) + DECK_HEIGHT_M:.3f}"
+    spawn.text = " ".join(coords)
+
+
+def write_worlds(tree, world, stem):
+    ET.indent(tree)
+    tree.write(ASSETS / f"{stem}.sdf", encoding="utf-8", xml_declaration=True)
+
+    wind = ET.SubElement(world, "wind")
+    velocity = ET.SubElement(wind, "linear_velocity")
+    velocity.text = "4 0 0"
+    plugin = ET.SubElement(world, "plugin", {
+        "filename": "gz-sim-wind-effects-system", "name": "gz::sim::systems::WindEffects",
+    })
+    # Gazebo Harmonic squares the scalar shorthand. An explicit constant
+    # field gives the intended force coefficient directly.
+    force_scale = ET.SubElement(plugin, "force_approximation_scaling_factor")
+    ET.SubElement(force_scale, "k").text = "0.12"
+    ET.SubElement(force_scale, "px").text = "0 0 0 1"
+    magnitude = ET.SubElement(ET.SubElement(plugin, "horizontal"), "magnitude")
+    ET.SubElement(magnitude, "time_for_rise").text = "0.5"
+    ET.indent(tree)
+    tree.write(ASSETS / f"{stem}_steady.sdf", encoding="utf-8", xml_declaration=True)
+
+    # Vary the 6 m/s wind by 50 percent on an eight-second cycle.
+    velocity.text = "6 0 0"
+    gust = ET.SubElement(magnitude, "sin")
+    ET.SubElement(gust, "amplitude_percent").text = "0.5"
+    ET.SubElement(gust, "period").text = "8"
+    ET.indent(tree)
+    tree.write(ASSETS / f"{stem}_gusts.sdf", encoding="utf-8", xml_declaration=True)
+    world.remove(wind)
+    world.remove(plugin)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iris_sdf", type=Path)
@@ -161,12 +230,16 @@ def main():
                  DROP_MARKER_SIDE_M * 0.75, target_pose["z"] + target_height + SURFACE_OFFSET_M))
     rows.append(small_takeoff)
 
-    ET.indent(tree)
-    tree.write(ASSETS / "iris_competition.sdf", encoding="utf-8", xml_declaration=True)
-    with (ASSETS / "markers.csv").open("w", newline="") as output:
-        writer = csv.writer(output)
-        writer.writerow(("id", "source_name", "east_m", "north_m", "tag_side_m", "up_m"))
-        writer.writerows(sorted(rows))
+    write_worlds(tree, world, "iris_competition")
+    make_moving_deck(world)
+    write_worlds(tree, world, "iris_competition_deck")
+    for filename, deck_height in (("markers.csv", 0), ("markers_deck.csv", DECK_HEIGHT_M)):
+        with (ASSETS / filename).open("w", newline="") as output:
+            writer = csv.writer(output)
+            writer.writerow(("id", "source_name", "east_m", "north_m", "tag_side_m", "up_m"))
+            for marker_id, name, east, north, width, height in sorted(rows):
+                altitude = height + deck_height if name in ("takeoff", "takeoff_small") else height
+                writer.writerow((marker_id, name, east, north, width, altitude))
     origin = world.find("spherical_coordinates")
     (ASSETS / "sitl-home.txt").write_text(",".join(
         origin.findtext(field) for field in ("latitude_deg", "longitude_deg", "elevation", "heading_deg")
@@ -176,6 +249,7 @@ def main():
     body = iris.find("./model/link[@name='base_link']")
     if body is None or body.find("sensor[@name='down_camera']") is not None:
         raise SystemExit("Expected an unmodified Iris base_link")
+    ET.SubElement(body, "enable_wind").text = "true"
     body.append(ET.parse(ASSETS / "down_camera.sdf").getroot())
     iris.write(args.iris_sdf, encoding="utf-8", xml_declaration=True)
 

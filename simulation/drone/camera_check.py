@@ -64,12 +64,22 @@ def check_ready():
         connection.close()
 
 
-def capture(expected):
+def marker_detector(*, refine=False):
     dictionary = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
-    if hasattr(aruco, "ArucoDetector"):
-        detect = aruco.ArucoDetector(dictionary).detectMarkers
+    detector = getattr(aruco, "ArucoDetector", None)
+    if detector is not None:
+        parameters = aruco.DetectorParameters()
     else:
-        detect = lambda gray: aruco.detectMarkers(gray, dictionary)
+        parameters = aruco.DetectorParameters_create()
+    if refine:
+        parameters.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
+    if detector is not None:
+        return detector(dictionary, parameters).detectMarkers
+    return lambda gray: aruco.detectMarkers(gray, dictionary, parameters=parameters)
+
+
+def capture(expected):
+    detect = marker_detector()
     with closing(frames(15)) as images:
         for stamp, rgb in images:
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)

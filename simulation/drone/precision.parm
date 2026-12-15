@@ -1,0 +1,15 @@
+# Camera mount in body FRD. LANDING_TARGET supplies its own distance.
+PLND_ENABLED 1
+PLND_TYPE 1
+# The stationary synthetic tags give stable metric offsets directly. In this
+# scene the default landing-target EKF lagged those offsets and induced hunting.
+PLND_EST_TYPE 0
+PLND_CAM_POS_Z 0.11
+PLND_ALT_MIN 0
+PLND_ALT_MAX 0
+PLND_STRICT 2
+PLND_XY_DIST_MAX 0.2
+# Native RTL returns to home and hovers. The vision check initiates LAND.
+RTL_ALT_M 5
+RTL_ALT_FINAL_M 4
+RTL_LOIT_TIME 0

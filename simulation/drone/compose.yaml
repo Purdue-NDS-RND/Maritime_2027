@@ -14,6 +14,8 @@ services:
     ports:
       - "127.0.0.1:${DRONE_MAVLINK_PORT:-5764}:5762/tcp"
     environment:
+      DRONE_DECK: ${DRONE_DECK:-fixed}
+      DRONE_WIND: ${DRONE_WIND:-calm}
       DISPLAY: ${DISPLAY:-}
       XAUTHORITY: /tmp/drone.xauth
       QT_X11_NO_MITSHM: "1"

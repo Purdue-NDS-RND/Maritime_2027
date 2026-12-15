@@ -1,4 +1,4 @@
-# Stock Iris Quad X. Leave marker-based flight control disabled.
+# Stock Iris Quad X. The separate precision-flight profile is opt-in.
 FRAME_CLASS 1
 FRAME_TYPE 1
 SERIAL1_PROTOCOL 2

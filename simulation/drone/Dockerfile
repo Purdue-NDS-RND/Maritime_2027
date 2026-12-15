@@ -18,7 +18,9 @@ COPY scripts/competition_scene.py /opt/drone/competition_scene.py
 ENV GZ_PARTITION=maritime_drone_sitl \
     GZ_SIM_RESOURCE_PATH=/opt/drone:/opt/ardupilot_gazebo/models
 RUN python3 /opt/drone/render_course.py /opt/ardupilot_gazebo/models/iris_with_standoffs/model.sdf \
- && SDF_PATH=/opt/ardupilot_gazebo/models gz sdf -k /opt/drone/iris_competition.sdf
+ && for world in /opt/drone/iris_competition*.sdf; do \
+        SDF_PATH=/opt/ardupilot_gazebo/models gz sdf -k "$world" || exit 1; \
+    done
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/drone/start.sh"]
 HEALTHCHECK --interval=2s --timeout=2s --retries=4 --start-period=60s CMD test -f /tmp/drone-ready

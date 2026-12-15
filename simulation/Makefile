@@ -53,8 +53,8 @@ down:
 logs:
 	docker compose -f container/compose.yaml logs -f
 
-.PHONY: drone-build drone-run drone-down drone-logs drone-gui drone-console drone-camera drone-validate
-drone-build drone-run drone-down drone-logs drone-gui drone-console drone-validate:
+.PHONY: drone-build drone-run drone-down drone-logs drone-gui drone-console drone-camera drone-validate drone-precision drone-precision-gui
+drone-build drone-run drone-down drone-logs drone-gui drone-console drone-validate drone-precision drone-precision-gui:
 	./drone/run.sh $(patsubst drone-%,%,$@)
 
 drone-camera:

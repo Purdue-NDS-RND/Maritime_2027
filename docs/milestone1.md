@@ -1626,6 +1626,63 @@ supplied layout cell for cell. The first course buoy now carries ID 27.
 The simulated camera decoded both takeoff tags at about 1.4 m above takeoff.
 Evidence is in ignored `simulation/logs/takeoff-platform-check/20261206T194716Z-1A80ZR/`.
 
+The precision flight runs on the full competition scene. The Iris flew to
+within 2.17 m of drop ID 26 using GPS, then held 5 m altitude and centered
+within 0.01 m using Precision Loiter. Native RTL returned to a 4 m hover.
+During LAND, the camera tracked both pad IDs, and the Iris disarmed within
+0.01 m of the platform center by Gazebo ground truth. ArduPilot DataFlash
+recorded target acquisition in both LOITER and LAND and confirmed disarm.
+Evidence is in ignored `simulation/logs/drone-precision/flight-FPHNEk/`.
+In a second trial with GPS home deliberately shifted, the Iris hovered
+0.91 m from the platform center after RTL and corrected that offset during
+LAND. It tracked both pad tags and disarmed within 0.01 m of the center.
+Evidence is in ignored `simulation/logs/drone-precision/offset-home-qRMlvr/`.
+The `make drone-precision-gui` run opened the same Gazebo scene on the RTX 4050,
+completed the automated flight, and disarmed within 0.01 m of the pad center.
+Its window capture and flight logs are in ignored
+`simulation/logs/drone-precision/flight-d7A1lw/`.
+
+Full-course runs in steady 4 m/s wind and in a repeatable 2–6 m/s gust cycle
+both completed Precision Loiter, RTL, and LAND. The Iris used both pad tags
+and disarmed within 0.01 m and 0.02 m of the platform center, respectively.
+DataFlash attitude showed the Iris leaning into the wind, with a periodic
+response in the gust trial. The gust run included the Gazebo GUI. Evidence
+is in ignored `simulation/logs/drone-precision/flight-f19RtF/` and
+`simulation/logs/drone-precision/flight-YlLSeC/`. These results apply to the
+stationary tags, idealized camera, and uncalibrated simulator wind force.
+Physical flight and landing accuracy remain unverified.
+
+A follow-up GUI run with the stronger 3–9 m/s gust preset held within 0.01 m
+of the drop target center at the end of Precision Loiter, then returned and
+landed within 0.01 m of the pad center. It tracked both pad tags and disarmed.
+Mean westward thrust tilt during the last three seconds of Precision Loiter
+rose from 0.07° in the earlier 2–6 m/s trial to 0.25° in this run. Evidence is
+in ignored `simulation/logs/drone-precision/flight-xNhBg8/`.
+
+Gazebo Harmonic squared the scalar wind-force setting, so the earlier runs
+used an effective coefficient of 0.0144. An explicit constant field now gives
+0.12. In a steady-wind physics check, a free body moved 0.36 m in four seconds
+with the earlier configuration and 2.63 m with the corrected one. A second
+body with wind disabled stayed in place. The precision flight now uses
+vehicle attitude when calculating horizontal marker error during a tilted hover.
+In the rerun of the 3–9 m/s preset, mean westward thrust tilt during the last
+three seconds of Precision Loiter rose from 0.25° to 2.20°. The Iris finished
+loiter 0.13 m from the drop tag and touched down 0.15 m from the pad center.
+The corrected steady-wind test landed within 0.01 m of the center. Both runs
+tracked both pad tags and disarmed. Evidence is in ignored
+`simulation/logs/drone-precision/flight-sXdOxS/` and
+`simulation/logs/drone-precision/flight-mBXEXV/`.
+
+The optional moving recovery deck drifted 1.10 m east and back after takeoff.
+In a calm full-course GUI run, the Iris returned to GPS home by RTL, tracked
+both deck tags in LAND, and touched down 0.12 m from the live deck center.
+Gazebo ground truth showed the disarmed Iris still resting on the deck as it
+moved another 0.39 m. Evidence is in ignored
+`simulation/logs/drone-precision/flight-gx3aGJ/`. A second run combined the
+deck with 3–9 m/s gusts. Touchdown error was 0.13 m and the disarmed Iris
+rode the deck for a further 0.66 m. Evidence is in ignored
+`simulation/logs/drone-precision/flight-ZFzhAM/`.
+
 ## Standalone Wild Thumper simulator
 
 The Wild Thumper image passed Gazebo SDF validation and started with the
