@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {freshStatus,generationChecks,reviewBlocks,errorText,explainFailure,operationNotice} from '../src/readiness.js';
+import {freshStatus,uploadConfirmed,generationChecks,reviewBlocks,errorText,explainFailure,operationNotice} from '../src/readiness.js';
 import {defaultSettings,settingsError} from '../src/settings.js';
 const map=JSON.parse(fs.readFileSync(new URL('../../examples/competition-gps-map.json',import.meta.url)));
 const draft={...defaultSettings({clearance_m:1.5}),geometry_version:2,planner_task:'gate',waypoints:[{}],finish:{},start:{},direction:[-1,0],planning_area:[{},{},{}],sizes_confirmed:true,course_confirmed:true,derived_sections:[{}],attempt:{mode:'full',start_source:'live'},passages:[{kind:'gate',red:'dodge_gate_a_red',green:'dodge_gate_a_green'}]};
@@ -72,4 +72,17 @@ test('a fresh identity mismatch blocks both execution actions without making mis
  assert.match(reviewBlocks(args).upload,/identity mismatch/);assert.match(reviewBlocks(args).start,/identity mismatch/);
  assert.equal(reviewBlocks({...args,status:{armed:false,mode:4}}).upload,'');
  assert.equal(reviewBlocks({...args,status:{armed:false,mode:4}}).start,'');
+});
+
+test('Start waits for readback confirmation even when boat status reports uploaded',()=>{
+ const status={state:'uploaded',mission_id:'approved'};
+ const receipt={mission_id:'approved',command:'upload',state:'pending'};
+ assert.equal(uploadConfirmed(status,'approved',['receipt'],{receipt}),false);
+ assert.equal(uploadConfirmed(status,'older',['receipt'],{receipt:{...receipt,state:'succeeded'}}),false);
+ assert.equal(uploadConfirmed(status,'approved',['receipt'],{receipt:{...receipt,state:'succeeded'}}),true);
+ const args={draft,routeVisible:true,validation:{valid:true},approved:true,uploaded:true,status};
+ assert.match(reviewBlocks({...args,pending:receipt}).start,/readback/);
+ const offline=reviewBlocks({...args,offlineSurvey:true});
+ assert.match(offline.upload,/offline planning/);
+ assert.match(offline.start,/offline planning/);
 });

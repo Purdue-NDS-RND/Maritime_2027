@@ -292,9 +292,14 @@ def fresh_vehicle():
     return status
 
 
-def validate_actual_start(approval):
+def vehicle_approval(workspace):
+    approval = checked(workspace.approved)
     if synthetic_report_map(approval['inputs']['map']):
         raise HTTPException(409, 'Synthetic drone surveys are for offline planning only')
+    return approval
+
+
+def validate_actual_start(approval):
     status = fresh_vehicle()
     if manager.mismatch(status, manager.telemetry_snapshot()):
         raise HTTPException(409, 'Vehicle identity mismatch between mission API and live map telemetry. Correct Connections before Upload or Start.')
@@ -353,7 +358,7 @@ def reconcile(operation_id, value):
 @app.post('/api/upload')
 def upload(request: IncomingRequest):
     w = session(request)
-    approval = checked(w.approved)
+    approval = vehicle_approval(w)
     status = validate_actual_start(approval)
     if status.get('mode') == 10 or (status.get('armed') is not False and not (status.get('armed') is True and status.get('mode') == 5)):
         raise HTTPException(409, 'Select LOITER for armed upload, or disarm outside AUTO')
@@ -365,7 +370,7 @@ def upload(request: IncomingRequest):
 def start(request: IncomingRequest):
     w = session(request)
     with w.lock:
-        approval = checked(w.approved)
+        approval = vehicle_approval(w)
         status = validate_actual_start(approval)
         mission_id = approval['envelope']['approval_id']
         if getattr(w, 'uploaded_id', None) != mission_id or status.get('mission_id') != mission_id or status.get('state') != 'uploaded':
