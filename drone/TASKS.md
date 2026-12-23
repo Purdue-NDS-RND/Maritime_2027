@@ -394,7 +394,9 @@ topic/profile and source-monitor replay. Native endpoint/runtime acceptance stay
 - SP-09/SP-41/SP-42 (offline adapter): `adapters/mavros_pose.py` reads the exported
   navigation, segments at reconnect/clock/origin resets and returns bracketed lookups or
   rejection reasons. It passed the guide's step 5 checks on both archived bags; see the
-  [pose adapter section](README.md#raw-mavros-pose-adapter-2026-12-06). Team-host export,
+  [pose adapter section](README.md#raw-mavros-pose-adapter-2026-12-06). Startup and
+  restart verification require fresh advancing time-sync evidence. The pose lookup
+  keeps GNSS diagnostics within the current segment. Team-host export,
   the exposure clock and accepted-state inputs remain open, so these items stay unchecked.
 - SP-44: record camera and pose in one joint run. Replay annotated targets with the
   measured mount and plane, and assess sensitivity to pose-time shifts of ±20 and ±50 ms.

@@ -98,7 +98,7 @@ def test_between_samples_interpolates_and_reports_both_sources():
 
 
 def test_body_velocity_is_rotated_once_into_parent_frame():
-    rows = receive_order([origin(T0-10), timesync(T0-3, 5, 1)] +
+    rows = receive_order([origin(T0-10), state(T0-5, True), timesync(T0-3, 5, 1)] +
                          [odom(T0+i*STEP, yaw=math.pi/2, linear=(1., 0., 0.)) for i in range(3)])
     result = build_series(rows).lookup(T0)
     assert np.allclose(result["velocity_m_s"], [0., 1., 0.], atol=1e-12)
@@ -149,8 +149,34 @@ def test_backward_timestamp_is_kept_out_of_brackets():
 
 def test_zero_covariance_is_unavailable_and_reported_covariance_is_unverified():
     assert build_series(normal_rows()).summary()["pose_covariance"] == {"unavailable": 10}
-    rows = receive_order([origin(T0-10), timesync(T0-3, 5, 1), odom(T0, cov=.5)])
+    rows = [origin(T0-10), state(T0-5, True), timesync(T0-3, 5, 1), odom(T0, cov=.5)]
     assert build_series(rows).lookup(T0)["pose_covariance"] == "reported_unverified"
+
+
+@pytest.mark.parametrize("offset, connected", [(None, True), (0, True), (True, True), (5, None)])
+def test_startup_requires_estimate_and_connected_state(offset, connected):
+    rows = [origin(T0-10)]
+    if connected is not None:
+        rows.append(state(T0-5, connected))
+    if offset is not None:
+        rows.append(timesync(T0-3, offset, 1))
+    series = build_series(rows + [odom(T0), odom(T0+STEP)])
+    assert series.lookup(T0)["reason"] == "clock_unknown"
+    assert series.lookup(T0+STEP//2)["reason"] == "bracket_clock_unknown"
+    assert series.summary()["clock_verified"] is False
+
+
+def test_expired_sync_is_not_refreshed_by_duplicate_remote_timestamp():
+    rows = normal_rows(2)
+    late = T0+1_000_000_000
+    rows += [timesync(late-STEP, 6, 1_000), odom(late), timesync(late+2000, 7, 2_000),
+             odom(late+STEP), odom(late+2*STEP)]
+    series = build_series(rows)
+    assert series.lookup(T0+STEP)["accepted"]
+    assert series.lookup(late)["reason"] == "clock_unknown"
+    assert series.lookup(late+STEP//2)["reason"] == "bracket_clock_unknown"
+    assert series.lookup(late+STEP+STEP//2)["accepted"]
+    assert not series.summary()["clock_verified"]
 
 
 def test_reconnect_hole_fails_and_recovery_is_a_fresh_segment():
@@ -173,6 +199,20 @@ def test_reconnect_hole_fails_and_recovery_is_a_fresh_segment():
     assert first["status_label"] == "no_fix" and first["valid"] is False
 
 
+def test_reconnect_requires_new_sync_and_never_inherits_a_pre_reset_fix():
+    rows = normal_rows(2)
+    restart = T0+2*STEP
+    rows += [state(restart-2, False), state(restart-1, True), odom(restart),
+             timesync(restart+STEP-1, 6, 2_000), odom(restart+STEP),
+             dict(fix(T0+STEP+500), bag_receive_ns=restart+STEP+2000),
+             fix(restart+2*STEP, status=-1), odom(restart+2*STEP)]
+    series = build_series(rows)
+    assert series.lookup(T0+STEP)["gnss_evidence"]["valid"]
+    assert series.lookup(restart)["reason"] == "clock_unknown"
+    assert series.lookup(restart+STEP)["gnss_evidence"] is None
+    assert series.lookup(restart+2*STEP)["gnss_evidence"]["status_label"] == "no_fix"
+
+
 def test_origin_change_splits_segment_and_cross_origin_bracket_is_rejected():
     rows = normal_rows(6)
     moved = (40.4162174, -86.9290837, 175.69316420467578)
@@ -187,16 +227,19 @@ def test_origin_change_splits_segment_and_cross_origin_bracket_is_rejected():
     assert series.lookup(T0+3*STEP+STEP//2)["reason"] == "cross_origin_bracket"
 
 
-def test_fcu_clock_reset_splits_segment():
-    rows = normal_rows(6) + [timesync(T0+3*STEP+2000, 1_796_271_950_000_000_000, 10),
+@pytest.mark.parametrize("remote_after_restart", [0, 10])
+def test_fcu_clock_reset_splits_segment(remote_after_restart):
+    rows = normal_rows(6) + [timesync(T0+3*STEP+2000, 1_796_271_950_000_000_000, remote_after_restart),
                              timesync(T0+4*STEP+2000, 1_796_271_950_000_000_000, 20)]
     series = build_series(receive_order(rows))
     assert series.lookup(T0+3*STEP+STEP//2)["reason"] == "cross_segment_bracket"
+    assert series.lookup(T0+4*STEP)["reason"] == "clock_unknown"
+    assert series.lookup(T0+5*STEP)["accepted"]
     assert series.summary()["reset_events"][0]["kind"] == "fcu_clock_reset"
 
 
 def test_missing_origin_is_unknown_not_assumed():
-    rows = receive_order([timesync(T0-3, 5, 1)] + [odom(T0+i*STEP) for i in range(3)])
+    rows = [state(T0-5, True), timesync(T0-3, 5, 1)] + [odom(T0+i*STEP) for i in range(3)]
     assert build_series(rows).lookup(T0)["reason"] == "origin_unknown"
 
 

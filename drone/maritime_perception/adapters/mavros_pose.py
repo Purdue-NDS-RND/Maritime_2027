@@ -7,7 +7,7 @@ the lookup was rejected. Poses stay in the observed MAVROS `map`/`base_link` fra
 module never emits accepted `survey_enu` VehicleState records (see drone/README.md).
 """
 import argparse
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 import json
 import math
@@ -27,6 +27,9 @@ FIX_TOPIC = "/mavros/global_position/global"
 TF_STATIC_TOPIC = "/tf_static"
 CLOCK_ID = "mavros_odom_header"
 DEFAULT_MAX_GAP_S = 0.2
+# The archived MAVROS status stream runs at 10 Hz. This receive-clock window allows
+# dropped statuses and measures evidence age only, never exposure alignment.
+MAX_TIMESYNC_AGE_NS = 1_000_000_000
 NAVSAT_STATUS = {-1: "no_fix", 0: "fix", 1: "sbas_fix", 2: "gbas_fix"}
 
 
@@ -98,6 +101,7 @@ class PoseSeries:
     max_gap_ns: int = round(DEFAULT_MAX_GAP_S*1e9)
     expected_frames: tuple = ("map", "base_link")
     unordered: list = field(default_factory=list)
+    fixes_by_segment: dict = field(default_factory=dict)
 
     def __post_init__(self):
         self.times = [s.stamp_ns for s in self.samples]
@@ -115,7 +119,8 @@ class PoseSeries:
             if problem:
                 return reject(query_ns, problem, (sample,))
             return accept(query_ns, sample, sample, 0., sample.position, sample.attitude,
-                          sample.velocity_map, sample.angular_velocity_map, self.gnss_at(query_ns))
+                          sample.velocity_map, sample.angular_velocity_map,
+                          self.gnss_at(query_ns, sample.segment_id))
         a, b = self.samples[index-1], self.samples[index]
         if a.segment_id != b.segment_id:
             return reject(query_ns, "cross_segment_bracket", (a, b))
@@ -131,13 +136,14 @@ class PoseSeries:
         position, attitude = interpolate(a, b, alpha)
         return accept(query_ns, a, b, alpha, position, attitude,
                       (1-alpha)*a.velocity_map+alpha*b.velocity_map,
-                      (1-alpha)*a.angular_velocity_map+alpha*b.angular_velocity_map, self.gnss_at(query_ns))
+                      (1-alpha)*a.angular_velocity_map+alpha*b.angular_velocity_map,
+                      self.gnss_at(query_ns, a.segment_id))
 
-    def gnss_at(self, query_ns):
-        """Latest NavSatFix at or before the query, kept separate from pose covariance."""
-        times = [f["stamp_ns"] for f in self.fixes]
-        index = bisect_left(times, query_ns+1)
-        return self.fixes[index-1] if index else None
+    def gnss_at(self, query_ns, segment_id):
+        """Latest NavSatFix on this segment at or before the odometry query."""
+        fixes = self.fixes_by_segment.get(segment_id, ())
+        index = bisect_right(fixes, query_ns, key=lambda f: f["stamp_ns"])
+        return fixes[index-1] if index else None
 
     def summary(self):
         segments = {}
@@ -246,7 +252,7 @@ class SegmentTracker:
         self.events = []
         self.episode_open = False
         self.connected = None
-        self.sync_ready = None
+        self.sync_received_ns = None
         self.last_offset = None
         self.last_remote = None
         self.tf_static_seen = 0
@@ -260,7 +266,7 @@ class SegmentTracker:
                 self.pending.append(kind)
             self.episode_open = True
             self.connected = False if kind == "mavros_disconnected" else self.connected
-            self.sync_ready = False
+            self.sync_received_ns = None
         else:
             self.pending.append(kind)
 
@@ -276,16 +282,17 @@ class SegmentTracker:
             self.connected = connected
         elif topic == TIMESYNC_TOPIC:
             offset, remote = message.get("estimated_offset_ns"), message.get("remote_timestamp_ns")
-            if self.last_remote is not None and remote is not None and remote < self.last_remote:
+            if type(offset) is not int or type(remote) is not int or remote < 0:
+                return
+            if self.last_remote is not None and remote < self.last_remote:
                 self.event("fcu_clock_reset", received, dict(previous_remote_ns=self.last_remote, remote_ns=remote))
             elif offset == 0 and self.last_offset not in (None, 0):
                 self.event("timesync_restart", received, dict(previous_offset_ns=self.last_offset))
-            elif offset and self.sync_ready is False:
-                self.events.append(dict(kind="timesync_estimate_resumed", bag_receive_ns=received,
-                                        estimated_offset_ns=offset, previous_offset_ns=self.last_offset))
-                self.sync_ready = True
-            elif offset and self.sync_ready is None:
-                self.sync_ready = True
+            elif offset != 0 and remote > 0 and (self.last_remote is None or remote > self.last_remote):
+                if self.episode_open and self.sync_received_ns is None:
+                    self.events.append(dict(kind="timesync_estimate_resumed", bag_receive_ns=received,
+                                            estimated_offset_ns=offset, previous_offset_ns=self.last_offset))
+                self.sync_received_ns = received
             self.last_offset, self.last_remote = offset, remote
         elif topic == TF_STATIC_TOPIC:
             self.tf_static_seen += 1
@@ -302,15 +309,23 @@ class SegmentTracker:
                 self.event("origin_changed", received, dict(previous=self.origin, origin_id=identity),
                            opens_episode=False)
             self.origin = identity
-        if self.episode_open and self.connected is not False and self.sync_ready:
+        if self.episode_open and self.clock_ready(received):
             self.episode_open = False
 
-    def next_sample(self):
+    def clock_ready(self, received):
+        return (self.connected is True and self.sync_received_ns is not None
+                and received - self.sync_received_ns <= MAX_TIMESYNC_AGE_NS)
+
+    @property
+    def segment_id(self):
+        return f"segment-{self.segment + bool(self.pending):03d}"
+
+    def next_sample(self, received):
         if self.pending:
             self.segment += 1
             self.pending = []
-        clock = "known" if not self.episode_open and self.sync_ready is not False else "unknown"
-        return f"segment-{self.segment:03d}", clock
+        clock = "known" if self.clock_ready(received) else "unknown"
+        return self.segment_id, clock
 
 
 def odometry_sample(index, row, previous_stamp, segment_id, clock_quality, origin, expected_frames):
@@ -367,7 +382,7 @@ def build_series(rows, *, max_gap_s=DEFAULT_MAX_GAP_S, expected_frames=("map", "
     """Rows must be in bag receive order, as rosbag_audit writes them."""
     if not math.isfinite(max_gap_s) or max_gap_s <= 0:
         raise Unavailable("invalid_max_gap")
-    tracker, samples, fixes = SegmentTracker(), [], []
+    tracker, samples, fixes, fixes_by_segment = SegmentTracker(), [], [], {}
     previous_stamp, previous_receive = None, None
     for row in rows:
         received = row.get("bag_receive_ns")
@@ -378,22 +393,35 @@ def build_series(rows, *, max_gap_s=DEFAULT_MAX_GAP_S, expected_frames=("map", "
         previous_receive = received
         topic = row.get("topic")
         if topic == ODOM_TOPIC:
-            segment_id, clock = tracker.next_sample()
+            segment_id, clock = tracker.next_sample(received)
             sample = odometry_sample(len(samples), row, previous_stamp, segment_id, clock,
                                      tracker.origin, expected_frames)
             if sample.valid or "timestamp_not_increasing" not in sample.invalid_reasons:
                 previous_stamp = max(previous_stamp or 0, sample.stamp_ns)
             samples.append(sample)
         elif topic == FIX_TOPIC:
-            fixes.append(fix_record(row))
+            fix = fix_record(row)
+            fixes.append(fix)
+            fixes_by_segment.setdefault(tracker.segment_id, []).append(fix)
         else:
             tracker.observe(row)
     # Lookups need a time-ordered series; keep backward samples visible but out of brackets.
     ordered = sorted((s for s in samples if "timestamp_not_increasing" not in s.invalid_reasons),
                      key=lambda s: s.stamp_ns)
+    segment_starts = {}
+    for sample in ordered:
+        segment_starts.setdefault(sample.segment_id, sample.stamp_ns)
+    for segment_id, segment_fixes in fixes_by_segment.items():
+        # Keep fixes before the first new header in the audit, outside pose lookups.
+        start = segment_starts.get(segment_id)
+        fixes_by_segment[segment_id] = sorted(
+            (fix for fix in segment_fixes if segment_id == "segment-000"
+             or (start is not None and fix["stamp_ns"] >= start)),
+            key=lambda fix: fix["stamp_ns"])
     return PoseSeries(ordered, tracker.events, tracker.origins, sorted(fixes, key=lambda f: f["stamp_ns"]),
                       round(max_gap_s*1e9), tuple(expected_frames),
-                      [s for s in samples if "timestamp_not_increasing" in s.invalid_reasons])
+                      [s for s in samples if "timestamp_not_increasing" in s.invalid_reasons],
+                      fixes_by_segment)
 
 
 def load_rows(path):

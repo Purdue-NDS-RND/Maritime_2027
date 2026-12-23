@@ -661,10 +661,15 @@ and answers pose lookups on the odometry header clock (`mavros_odom_header`). It
 keeps the observed `map`/`base_link` labels, header and `bag_receive_ns` times, XYZW
 quaternions and the `gp_origin` identity. It rotates body-frame twist into the parent
 frame once. It splits continuous segments at MAVROS disconnects, `/tf_static`
-re-publication, time-sync restarts, FCU clock regressions and origin changes. Samples
-received before MAVROS reports connected and time sync resumes have an unknown clock.
-All-zero covariance is `unavailable`. NavSatFix status and covariance are separate
-`gnss_evidence`. An exact sample time returns that sample. A time between samples
+re-publication, time-sync restarts, FCU clock regressions and origin changes. A known
+odometry clock requires a connected MAVROS state and a nonzero estimate from an
+advancing FCU timestamp received within the last second of bag receive time. Startup
+and resets require fresh evidence. Duplicates cannot refresh it. The one-second
+window is an offline policy for the observed 10 Hz status stream. Camera exposure
+clock verification remains separate. All-zero covariance is `unavailable`. Lookup
+`gnss_evidence` uses a same-segment fix and excludes headers before the first new
+odometry stamp after a boundary. The reset audit retains the first received fix.
+An exact sample time returns that sample. A time between samples
 needs valid endpoints in one segment and origin, plus a bracket no wider than
 `--max-gap-s` (default 0.2 s; the main bag's widest normal bracket is 80 ms). Otherwise
 the lookup returns a reason and the bracketing samples. It emits no accepted
@@ -685,9 +690,13 @@ On the 2026-12-03 archive (exported with a portable decoder, not yet on the team
 Humble host), all 6,265 and 1,389 odometry records were valid `map->base_link` samples
 with all-zero covariance and one origin (40.4162468, -86.9291079, 172.713 m, datum
 unverified). The main bag is one segment. The reset bag splits at the 12.31 s hole into
-224 and 1,165 samples. The first 13 recovered samples have an unknown clock. The first
-post-reconnect fix reports `no_fix`. Twelve later brackets of 0.20 to 2.40 s exceed the
-gap limit. The clock relation to camera exposure, map-to-survey transform, reference
+224 and 1,165 samples. The first three startup samples and the first 13 recovered
+samples have an unknown clock. The first post-reconnect fix reports `no_fix`.
+Eleven within-segment brackets exceed the 0.2 s limit, plus the reset hole.
+The corrected walk references are 32 ft north (9.7536 m) and 16 ft west (4.8768 m).
+The recorded trace has separate north and west excursions with dwell intervals.
+The field log gives no surveyed endpoint timestamps. The clock relation to
+camera exposure, map-to-survey transform, reference
 point, heading, height and the uncertainty model remain open.
 
 ## IMU input and navigation integration
