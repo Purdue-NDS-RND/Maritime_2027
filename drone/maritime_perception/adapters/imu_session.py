@@ -20,11 +20,12 @@ def samples(path):
     previous = -1
     with Path(path).open() as stream:
         for raw in stream:
-            sample = ImuSample.from_record(_json(raw))
+            record = _json(raw)
+            sample = ImuSample.from_record(record)
             if sample.stamp_ns <= previous:
                 raise Unavailable("unordered_or_duplicate_imu")
             previous = sample.stamp_ns
-            yield sample
+            yield sample, record
 
 
 def integrate_session(session, imu_path, contract_path, output):
@@ -44,7 +45,7 @@ def integrate_session(session, imu_path, contract_path, output):
         stage.mkdir()
         count, previous = 0, -1
         iterator = samples(imu_path)
-        sample = next(iterator, None)
+        imu = next(iterator, None)
         with (session/"measurements.jsonl").open() as source, (stage/"measurements.jsonl").open("w") as target:
             for raw in source:
                 event = _json(raw)
@@ -56,12 +57,16 @@ def integrate_session(session, imu_path, contract_path, output):
                     if stamp <= previous:
                         raise Unavailable("unordered_navigation")
                     previous = stamp
-                    while sample is not None and sample.stamp_ns < stamp:
-                        sample = next(iterator, None)
-                    if sample is None or sample.stamp_ns != stamp:
+                    while imu is not None and imu[0].stamp_ns < stamp:
+                        imu = next(iterator, None)
+                    if imu is None or imu[0].stamp_ns != stamp:
                         raise Unavailable("imu_navigation_time_mismatch")
+                    sample, record = imu
                     imu_to_state(sample, navigation, **contract)
-                    event = {"kind": "imu_state", "data": {"imu": sample.to_record(),
+                    normalized = sample.to_record()
+                    if "synthetic" in record:
+                        normalized["synthetic"] = record["synthetic"]
+                    event = {"kind": "imu_state", "data": {"imu": normalized,
                               "navigation": navigation, "contract": contract}}
                     count += 1
                 elif event["kind"] != "frame":

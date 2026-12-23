@@ -170,7 +170,7 @@ def test_pipeline_callback_and_recorded_replay_reach_analytic_gps(tmp_path, sett
             sample = from_imu_msg(message(stamp))
             nav = navigation(events, stamp)
             adapted_events.append(dict(kind="vehicle_state", data=nav))
-            raw_samples.append(line(sample.to_record()))
+            raw_samples.append(line(dict(sample.to_record(), synthetic=True)))
             PipelineImuSink(pipeline, lambda requested: nav, contract)(sample)
             expected.add_state(imu_to_state(sample, nav, **contract))
         else:
@@ -189,6 +189,8 @@ def test_pipeline_callback_and_recorded_replay_reach_analytic_gps(tmp_path, sett
     assert integrate_session(session, imu_file, contract_file, tmp_path/"joined") == len(raw_samples)
     assert not (tmp_path/"joined/truth.json").exists()
     assert (tmp_path/"joined/imu_samples.jsonl").read_bytes() == imu_file.read_bytes()
+    first_joined = json.loads((tmp_path/"joined/measurements.jsonl").read_text().splitlines()[0])
+    assert first_joined["data"]["imu"]["synthetic"] is True
     replay_session(tmp_path/"joined", tmp_path/"result")
     replay_session(tmp_path/"joined", tmp_path/"again")
     for name in ("reports.jsonl", "observations.jsonl", "replay_errors.jsonl"):

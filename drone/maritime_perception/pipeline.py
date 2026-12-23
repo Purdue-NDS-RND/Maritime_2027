@@ -14,7 +14,7 @@ from .validation import Unavailable, timestamp
 
 class PerceptionPipeline:
     def __init__(self, settings):
-        self.settings = settings
+        self.settings = settings = dict(settings)
         if settings.get("source_mode") not in ("synthetic", "recorded", "hardware", "gazebo"):
             raise Unavailable("explicit_source_mode_required")
         if type(settings.get("synthetic")) is not bool:
@@ -32,6 +32,7 @@ class PerceptionPipeline:
             self.calibration = CameraCalibration.from_dict(settings.get("calibration"))
             if settings["source_mode"] == "hardware" and self.calibration.synthetic:
                 raise Unavailable("synthetic_calibration_forbidden_in_hardware_mode")
+            self._check_provenance(settings["calibration"], "calibration")
             self.projector = PlaneProjector(self.calibration, settings.get("water_surface"), settings["projection_limits"])
             self.uncertainty = ProjectionUncertainty(self.projector)
         except Unavailable as exc:
@@ -43,8 +44,19 @@ class PerceptionPipeline:
         self.frame_ids = set()
         self.pending_diagnostics = []
 
+    def _check_provenance(self, data, source):
+        # Older recorded frames and states may omit the optional marker.
+        if not isinstance(data, dict):
+            raise Unavailable(f"invalid_{source}")
+        synthetic = data.get("synthetic", False)
+        if type(synthetic) is not bool:
+            raise Unavailable(f"invalid_{source}_synthetic_provenance")
+        if synthetic and not self.settings["synthetic"]:
+            raise Unavailable(f"synthetic_{source}_in_nonsynthetic_session")
+
     def add_state(self, data):
         try:
+            self._check_provenance(data, "vehicle_state")
             state = VehicleState.from_dict(data)
             if state.clock_id != "survey_utc":
                 raise Unavailable("state_clock_must_be_mapped_to_survey_utc")
@@ -57,6 +69,8 @@ class PerceptionPipeline:
         from .adapters.imu_formatter import ImuSample
         from .adapters.ros_conversion import imu_to_state
         try:
+            self._check_provenance(data, "imu_state")
+            self._check_provenance(data["imu"], "imu_sample")
             sample = ImuSample.from_record(data["imu"])
             self.add_state(imu_to_state(sample, data["navigation"], **data["contract"]))
         except (Unavailable, AttributeError, KeyError, TypeError, ValueError) as exc:
@@ -81,6 +95,7 @@ class PerceptionPipeline:
         try:
             if self.setup_error:
                 raise Unavailable(self.setup_error)
+            self._check_provenance(frame, "frame")
             if clock.get("model") == IMX519_LED_BENCH:
                 diagnostics.append({"status": "ambiguous", "reason": "gpio_led_bench_exposure_estimate",
                                     "kind": "timing", "frame_id": frame["id"]})

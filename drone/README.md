@@ -99,9 +99,19 @@ uv run --no-project --python .venv/bin/python python -m maritime_perception.repl
 
 `--adapter synthetic` is mandatory for generation. Replay is explicitly a recorded-input
 entry point. There is no automatic switch from unavailable hardware to synthetic inputs.
+Recorded demonstrations use `source_mode: "recorded"` with `synthetic: true`.
+A nonsynthetic session rejects a synthetic calibration, frame, state or joined
+IMU sample. Legacy frame and state records may omit the optional boolean marker.
 Missing calibration, unknown required covariance, missing heading/height quality or bad
 timing produces explicit rejection/unavailability. A rejected measurement never becomes
 a fresh GPS observation; retained tracks may still be explicitly predicted/stale.
+
+GCS integration can validate against [`maritime.track_report` v1](maritime_perception/schemas/track_report_v1.schema.json)
+and the [one-track synthetic fixture](tests/fixtures/track_report_v1.synthetic.json).
+The fixture comes from the analytic replay with one target. The report retains
+track IDs, WGS84 estimates, capture age, association status, provenance and correlated
+uncertainty. The current GCS point-map importer requires a separate adapter for this
+schema. Keep synthetic fixtures segregated from live survey maps.
 
 ## Arducam IMX519 image capture
 

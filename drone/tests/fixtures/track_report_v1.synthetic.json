@@ -1,0 +1,110 @@
+{
+  "diagnostics": [
+    {
+      "detection_id": "frame_0003_d0",
+      "status": "matched",
+      "track_id": "object_0001"
+    }
+  ],
+  "frame": {
+    "axes": [
+      "east",
+      "north",
+      "up"
+    ],
+    "covariance_units": "m^2",
+    "id": "survey_enu",
+    "origin": {
+      "ellipsoid_height_m": 200.0,
+      "latitude_deg": 40.0,
+      "longitude_deg": -86.0,
+      "origin_id": "synthetic_origin",
+      "provenance": "synthetic_configured_coordinate"
+    },
+    "units": "m"
+  },
+  "processing": {
+    "calibration_id": "synthetic_imx519_like_v1",
+    "geodesy": "PROJ_WGS84_ECEF_ENU",
+    "projection_backend": "opencv_analytic_plane",
+    "version": "0.1.0"
+  },
+  "published_at": "2026-11-04T15:00:01.400000000Z",
+  "revision": 4,
+  "schema": "maritime.track_report",
+  "schema_version": 1,
+  "source_mode": "synthetic",
+  "state_at": "2026-11-04T15:00:01.250000000Z",
+  "survey_id": "synthetic_analytic",
+  "synthetic": true,
+  "tracks": [
+    {
+      "age_s": 0.0,
+      "association_status": "confirmed",
+      "class_id": "buoy",
+      "estimate_status": "observed",
+      "first_observed_at": "2026-11-04T15:00:00.050000000Z",
+      "id": "object_0001",
+      "last_observed_at": "2026-11-04T15:00:01.250000000Z",
+      "motion_model": "static_random_walk",
+      "observation_count": 4,
+      "position_enu_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "position_reference": "horizontal_centre_at_water_plane",
+      "position_wgs84": {
+        "ellipsoid_height_m": 199.99999999906868,
+        "latitude_deg": 40.0,
+        "longitude_deg": -86.0
+      },
+      "quality": {
+        "positioning_mode": "standalone_gnss",
+        "status": "synthetic_only"
+      },
+      "state_at": "2026-11-04T15:00:01.250000000Z",
+      "uncertainty": {
+        "covariance_en_m2": [
+          [
+            2.777777777646407e-06,
+            0.0
+          ],
+          [
+            0.0,
+            2.777777777646407e-06
+          ]
+        ],
+        "coverage_validated": false,
+        "ellipse_en": {
+          "angle_ccw_from_east_rad": null,
+          "probability": 0.95,
+          "semi_major_m": 0.004079578051038224,
+          "semi_minor_m": 0.004079578051038224
+        },
+        "independent_covariance_en_m2": [
+          [
+            2.777777777646407e-06,
+            0.0
+          ],
+          [
+            0.0,
+            2.777777777646407e-06
+          ]
+        ],
+        "model_id": "linearized_correlated_factors_v1",
+        "shared_covariance_en_m2": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "shared_factors": {}
+      }
+    }
+  ]
+}
