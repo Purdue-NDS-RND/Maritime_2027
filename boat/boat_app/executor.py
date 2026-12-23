@@ -12,6 +12,10 @@ class MissionError(RuntimeError):
     pass
 
 
+class MissionInterrupted(MissionError):
+    pass
+
+
 class Executor:
     def __init__(self, link, emit, clock=time.monotonic):
         self.cancel_check = lambda: None
@@ -32,6 +36,9 @@ class Executor:
         self.fix = 0
         self.last_heartbeat = -math.inf
         self.last_position = -math.inf
+        self.position_boot_ms = None
+        self.position_needs_baseline = False
+        self.booting = False
         self.last_gps = -math.inf
         self.last_send = -math.inf
         self.home = None
@@ -41,6 +48,10 @@ class Executor:
         self.items = []
         self.started = None
         self.settled_since = None
+        self.settled_duration_ms = 0
+        self.start_expected = None
+        self.start_target = None
+        self.start_outside_limit = False
         self.final_reached = False
         self.detail = "waiting for ArduPilot ground-rover or surface-boat heartbeat"
 
@@ -83,6 +94,7 @@ class Executor:
         msg = self.link.recv_match(blocking=timeout > 0, timeout=timeout if timeout > 0 else None)
         if msg is None:
             return None
+        now = self.clock()
         kind = msg.get_type()
         if self.system is None:
             if not (kind == "HEARTBEAT"
@@ -106,20 +118,27 @@ class Executor:
                     or msg.type not in (mavutil.mavlink.MAV_TYPE_SURFACE_BOAT,
                                         mavutil.mavlink.MAV_TYPE_GROUND_ROVER)):
                 return False
+            heartbeat_gap = now - self.last_heartbeat
             self.last_heartbeat = now
             self.mode = msg.custom_mode
             self.armed = bool(msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+            booting = (self.mode == (self.link.mode_mapping() or {}).get("INITIALISING")
+                       or getattr(msg, "system_status", None) == mavutil.mavlink.MAV_STATE_BOOT)
+            new_boot = booting and not self.booting
+            self.booting = booting
+            if new_boot:
+                self.reset_vehicle("ArduPilot reboot detected")
+            elif 3 < heartbeat_gap < math.inf and not self.armed and not booting:
+                # A disarmed reconnect may have missed the boot heartbeat.
+                self.reset_vehicle("ArduPilot heartbeat resumed disarmed after a gap")
+            if self.start_expected is not None:
+                self.check_start_heartbeat()
             if self.state == "uploading":
                 self.check_upload_mode()
             if self.state == "disconnected":
                 self.transition("ready", "connected; no mission authorized")
         elif kind == "GLOBAL_POSITION_INT":
-            # Reject unavailable velocity and invalid GPS coordinates.
-            if abs(msg.lat) <= 900000000 and abs(msg.lon) <= 1800000000 and abs(msg.vx) < 32767 and abs(msg.vy) < 32767:
-                self.position = Point(msg.lat / 1e7, msg.lon / 1e7)
-                self.heading = msg.hdg / 100 if getattr(msg, "hdg", 65535) != 65535 else None
-                self.speed = math.hypot(msg.vx, msg.vy) / 100
-                self.last_position = now
+            self.receive_position(msg, now)
         elif kind == "AUTOPILOT_VERSION":
             self.firmware_version = msg.flight_sw_version
             self.firmware_hash = bytes(msg.flight_custom_version).decode("ascii", errors="replace").rstrip("\x00")
@@ -137,6 +156,59 @@ class Executor:
         elif kind == "STATUSTEXT":
             self.emit({"event": "autopilot_text", "severity": msg.severity, "text": msg.text})
         return msg
+
+    def reset_vehicle(self, detail):
+        active_operation = self.state in ("uploading", "starting")
+        had_mission = self.mission is not None
+        self.mission, self.items = None, []
+        self.home = self.current = self.reached = self.started = None
+        self.final_reached = False
+        self.position = self.heading = self.speed = self.position_boot_ms = None
+        self.position_needs_baseline = True
+        self.last_position = self.last_gps = -math.inf
+        self.fix = 0
+        self.settled_since = None
+        self.settled_duration_ms = 0
+        detail += "; fresh telemetry and upload/start required"
+        self.transition("interrupted" if had_mission else "ready", detail)
+        if active_operation:
+            raise MissionInterrupted(detail)
+
+    def receive_position(self, msg, now):
+        if self.booting:
+            return
+        stamp = msg.time_boot_ms
+        previous = self.position_boot_ms
+        # The unsigned boot clock wraps at 2**32 ms. A half-range comparison
+        # distinguishes normal wrap from duplicate or reordered packets.
+        elapsed_ms = (stamp - previous) % 2**32 if previous is not None else 0
+        if previous is not None and not 0 < elapsed_ms < 2**31:
+            return
+        self.position_boot_ms = stamp
+        if self.position_needs_baseline:
+            # Require an advancing sample after the reset before trusting position.
+            self.position_needs_baseline = False
+            return
+        if not (abs(msg.lat) <= 900000000 and abs(msg.lon) <= 1800000000
+                and abs(msg.vx) < 32767 and abs(msg.vy) < 32767):
+            self.settled_since = None
+            return
+        gap = now - self.last_position
+        self.position = Point(msg.lat / 1e7, msg.lon / 1e7)
+        self.heading = msg.hdg / 100 if getattr(msg, "hdg", 65535) != 65535 else None
+        self.speed = math.hypot(msg.vx, msg.vy) / 100
+        self.last_position = now
+        if self.state == "starting" and not self.within_start_distance():
+            self.start_outside_limit = True
+        if self.state == "stopping":
+            inside = distance_m(self.position, self.mission.waypoints[-1]) <= self.mission.finish_radius_m
+            if not inside or self.speed > self.mission.finish_speed_m_s:
+                self.settled_since = None
+            elif self.settled_since is None or gap > 3 or elapsed_ms > 3000:
+                self.settled_since = now
+                self.settled_duration_ms = 0
+            else:
+                self.settled_duration_ms += elapsed_ms
 
     def wait(self, predicate, timeout=10):
         deadline = self.clock() + timeout
@@ -160,8 +232,10 @@ class Executor:
         if now - self.last_gps > 5 or self.fix < 3:
             raise MissionError("fresh 3D GPS fix required")
 
-    def command(self, command, *params):
+    def command(self, command, *params, before_send=None):
         self.drain()
+        if before_send is not None:
+            before_send()
         values = list(params) + [0] * (7 - len(params))
         self.cancel_check()
         self.link.mav.command_long_send(self.system, self.component, command, 0, *values)
@@ -243,13 +317,16 @@ class Executor:
             self.fresh()
             self.check_upload_mode()
             self.transition("uploaded", "ArduPilot accepted mission; stored items verified; start required")
+        except MissionInterrupted:
+            raise
         except Exception as error:
             self.transition("failed", str(error))
             raise
 
     def check_upload_mode(self):
         modes = self.link.mode_mapping() or {}
-        if self.mode is None or self.mode == modes.get("AUTO") or (self.armed and self.mode != modes.get("LOITER")):
+        if (self.booting or self.mode is None or self.mode == modes.get("AUTO")
+                or (self.armed and self.mode != modes.get("LOITER"))):
             raise MissionError("upload requires armed LOITER, or a disarmed vehicle outside AUTO")
 
     def change_mode(self, name):
@@ -310,49 +387,104 @@ class Executor:
         self.link.mav.mission_ack_send(self.system, self.component, mavutil.mavlink.MAV_MISSION_ACCEPTED)
         self.emit({"event": "mission_readback_verified", "items": downloaded})
 
+    def check_start_heartbeat(self):
+        observed = self.mode, self.armed
+        if observed == self.start_target:
+            self.start_expected = observed
+            self.start_target = None
+        elif observed != self.start_expected:
+            raise MissionInterrupted("mode/arming changed during start; fresh upload/start required")
+
+    def within_start_distance(self):
+        return distance_m(self.position, self.mission.waypoints[0]) <= self.mission.max_start_distance_m
+
+    def check_start_position(self):
+        self.fresh()
+        if self.start_outside_limit or not self.within_start_distance():
+            raise MissionError("first waypoint exceeds max_start_distance_m")
+
+    def set_start_mode(self, name):
+        self.start_target = ((self.link.mode_mapping() or {}).get(name), self.armed)
+        self.set_mode(name)
+
+    def prepare_start_arm(self):
+        self.check_start_position()
+        self.start_target = (self.mode, True)
+
     def start(self):
         if self.state != "uploaded":
             raise MissionError("start requires a freshly uploaded and verified mission")
-        self.drain()
-        self.fresh()
         was_armed = self.armed
-        if was_armed and self.mode != (self.link.mode_mapping() or {}).get("LOITER"):
-            raise MissionError("armed start requires LOITER")
-        if distance_m(self.position, self.mission.waypoints[0]) > self.mission.max_start_distance_m:
-            raise MissionError("first waypoint exceeds max_start_distance_m")
+        self.start_expected = (self.mode, was_armed)
+        self.start_outside_limit = False
+        auto_requested = False
         self.transition("starting", "checking stored mission and end behavior before AUTO")
         try:
+            self.drain()
+            modes = self.link.mode_mapping() or {}
+            if self.mode == modes.get("AUTO") or (was_armed and self.mode != modes.get("LOITER")):
+                raise MissionInterrupted("start requires armed LOITER, or disarmed outside AUTO; fresh upload/start required")
+            self.check_start_position()
             self.verify_download()
+            self.drain()
+            self.check_start_position()
             done_behavior = self.parameter("MIS_DONE_BEHAVE")
             if done_behavior not in (0, 1):
                 raise MissionError(f"MIS_DONE_BEHAVE={done_behavior} must be stop (0) or loiter (1); no parameter was changed")
+            self.drain()
+            self.check_start_position()
             if not was_armed:
-                self.set_mode("HOLD")
+                self.set_start_mode("HOLD")
+                self.drain()
+                self.check_start_position()
+            self.cancel_check()
             self.link.mav.mission_set_current_send(self.system, self.component, 1)
             self.wait(lambda m: m.get_type() == "MISSION_CURRENT" and m.seq == 1)
-            self.fresh()
-            if self.armed != was_armed or self.mode != (self.link.mode_mapping() or {}).get("LOITER" if was_armed else "HOLD"):
-                raise MissionError("mode/arming changed during start; autonomy not resumed")
+            self.drain()
+            self.check_start_position()
             self.current, self.reached = None, None
             self.final_reached = False
-            self.set_mode("AUTO")
-            self.command(mavutil.mavlink.MAV_CMD_DO_CHANGE_SPEED, 1, self.mission.speed_m_s, -1)
+            auto_requested = True
+            self.set_start_mode("AUTO")
+            self.command(mavutil.mavlink.MAV_CMD_DO_CHANGE_SPEED, 1, self.mission.speed_m_s, -1,
+                         before_send=self.fresh)
             self.emit({"event": "mission_speed_accepted", "speed_m_s": self.mission.speed_m_s})
             self.fresh()
-            if self.mode != (self.link.mode_mapping() or {}).get("AUTO") or self.armed != was_armed:
-                raise MissionError("mode/arming changed during start; autonomy not resumed")
             if not was_armed:
-                self.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
+                self.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1,
+                             before_send=self.prepare_start_arm)
             if not self.armed:
                 self.wait(lambda m: m.get_type() == "HEARTBEAT" and self.armed)
-            if self.mode != (self.link.mode_mapping() or {}).get("AUTO"):
-                raise MissionError("mode changed during arming; autonomy not resumed")
+            self.drain()
             self.started = self.clock()
             self.settled_since = None
             self.transition("executing", "AUTO confirmed; ArduPilot follows uploaded waypoints")
-        except Exception as error:
-            self.fail(str(error))
+        except MissionInterrupted as error:
+            self.interrupt_start(error)
             raise
+        except Exception as error:
+            if auto_requested:
+                try:
+                    # A takeover can be queued behind an unsuccessful command ACK.
+                    self.drain()
+                except MissionInterrupted as interruption:
+                    self.interrupt_start(interruption)
+                    raise
+                except MissionError:
+                    # A queued operator command owns cancellation and cleanup.
+                    auto_requested = False
+            self.start_expected = None
+            if auto_requested:
+                self.fail(str(error))
+            else:
+                self.transition("failed", str(error))
+            raise
+        finally:
+            self.start_expected = self.start_target = None
+
+    def interrupt_start(self, error):
+        if self.state != "interrupted":
+            self.transition("interrupted", str(error))
 
     def hold_if_owned(self):
         # Never override an observed manual takeover, or act on a stale heartbeat.
@@ -377,12 +509,13 @@ class Executor:
         self.set_mode("HOLD")
         self.transition("stopped", "operator requested HOLD, mode confirmed; disarm is separate")
 
-    def disarm(self):
-        self.drain()
+    def check_disarm(self):
         self.fresh()
         if self.mode != (self.link.mode_mapping() or {}).get("HOLD") or self.speed > 0.2:
             raise MissionError("disarm requires HOLD and reported speed <= 0.2 m/s")
-        self.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0)
+
+    def disarm(self):
+        self.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, before_send=self.check_disarm)
         if self.armed:
             self.wait(lambda m: m.get_type() == "HEARTBEAT" and not self.armed)
         self.transition("stopped", "disarm confirmed")
@@ -401,16 +534,15 @@ class Executor:
                 raise MissionError("mission execution/finish timeout")
             if self.state == "executing" and self.final_reached:
                 self.set_mode("HOLD")
+                if self.state != "executing":
+                    return
                 self.transition("stopping", "final waypoint reported reached; verifying finish position and speed")
-            if self.state == "stopping":
-                inside = distance_m(self.position, self.mission.waypoints[-1]) <= self.mission.finish_radius_m
-                if inside and self.speed <= self.mission.finish_speed_m_s:
-                    if self.settled_since is None:
-                        self.settled_since = self.clock()
-                    if self.clock() - self.settled_since >= self.mission.finish_settle_s:
-                        self.set_mode("LOITER")
-                        self.transition("complete", "finish position/speed held for selected interval; LOITER confirmed")
-                else:
-                    self.settled_since = None
+            if (self.state == "stopping" and self.settled_since is not None
+                    and self.last_position - self.settled_since >= self.mission.finish_settle_s
+                    and self.settled_duration_ms >= self.mission.finish_settle_s * 1000):
+                self.set_mode("LOITER")
+                if self.state == "stopping":
+                    self.transition("complete", "finish position/speed held for selected interval; LOITER confirmed")
         except Exception as error:
-            self.fail(str(error))
+            if self.state != "interrupted":
+                self.fail(str(error))
