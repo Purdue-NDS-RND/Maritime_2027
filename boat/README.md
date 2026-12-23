@@ -246,6 +246,7 @@ make status   # wait for ready, fresh position and GPS fix >= 3; Ctrl-C to exit
 make upload   # requires disarmed outside AUTO or armed LOITER; does not arm/start
 make start    # explicitly arms and starts the accepted mission
 make status   # observe executing -> stopping -> complete in LOITER, or failure
+make stop     # confirm HOLD after LOITER
 make disarm   # requires HOLD and speed <= 0.2 m/s; no force-disarm
 make down
 ```
@@ -261,7 +262,18 @@ run `MISSION_DIR=/absolute/directory make run`. It is mounted read-only;
 `make upload` reads it anew. The example documents all required fields. GPS is
 WGS84 degrees, speed is m/s, distances are metres and intervals are seconds.
 The finish area is centred on the final waypoint. The first waypoint must be
-within `max_start_distance_m` of the reported boat position before start.
+within `max_start_distance_m` of the reported boat position throughout Start
+readback and before AUTO and any arm command. An unexpected heartbeat mode or
+arming change interrupts Start and preserves the observed operator state.
+The Start operation fails and a fresh upload and explicit Start are required.
+An armed Start from LOITER keeps the boat armed and requests AUTO before the
+speed acknowledgement.
+
+Position and speed freshness require advancing MAVLink boot timestamps.
+Finish settling in HOLD requires advancing samples within the finish position
+and speed limits across the full interval before LOITER. A boot heartbeat or
+disarmed reconnect after a heartbeat gap clears the mission and cached
+position, speed and GPS fix. Wait for fresh telemetry and upload again.
 Input rejects extra/missing fields, non-finite numbers and local coordinates.
 Local file tests do not check map/obstacle clearance. GCS approval uses the
 shared conservative validator before mission transfer. Use a new mission ID for
