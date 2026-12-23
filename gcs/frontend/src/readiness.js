@@ -19,6 +19,12 @@ export function generationChecks(map,draft,stale) {
         {id:'settings',label:'Valid planning settings',ready:!settingsError({version:1,...draft,tower_avoidance:draft.tower_avoidance||{hard_m:draft.clearance_m,soft_m:draft.preferred_buffer_m??draft.clearance_m,strength:10,overrides:{}},task_overrides:{}}),detail:'Check speed, clearance and tower distances in Configure.',step:2},
     ].filter(check=>check.id!=='remaining'||partial);
 }
+export function uploadConfirmed(status, mission, operations, results) {
+    return !!mission && status?.mission_id===mission && status?.state==='uploaded' &&
+        operations.some(id=>results[id]?.mission_id===mission &&
+            results[id]?.command==='upload' && results[id]?.state==='succeeded');
+}
+
 export function reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission,offlineSurvey}) {
     const route=!routeVisible?'Generate a fresh route in Task setup first.':!draft.waypoints?.length?'Add at least one waypoint before validation.':'';
     const currentMission=approved&&mission&&status?.mission_id===mission;
@@ -30,7 +36,7 @@ export function reviewBlocks({draft,routeVisible,dirty,validation,approved,uploa
         validate:working||route,
         approve:working||route||(dirty?'Save and validate the edited route first.':!validation?.valid?'Validate the route and resolve its errors first.':approved?'This route is already approved.':''),
         upload:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':status?.mode===10?'Select Loiter in Flight mode before uploading.':status?.armed&&status?.mode!==5?'Select Loiter for armed upload, or Hold / Stop then Disarm.':pending?.command==='upload'?'Upload is awaiting the boat’s acknowledgement and readback.':''),
-        start:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':pending?.command==='start'?'Start request is awaiting confirmation.':execution||(!uploaded?'Upload this approved route and wait for confirmation.':'')),
+        start:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':pending?.command==='start'?'Start request is awaiting confirmation.':pending?.command==='upload'?'Upload is awaiting the boat’s acknowledgement and readback.':execution||(!uploaded?'Upload this approved route and wait for confirmation.':'')),
     };
 }
 export function errorText(detail) {

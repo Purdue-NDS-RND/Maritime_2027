@@ -4,14 +4,14 @@ import RunSummary from './RunSummary';
 import Configuration from './Configuration';
 import MapReview from './MapReview';
 import {DiagnosticList} from './Feedback';
-import {reviewBlocks} from './readiness';
+import {reviewBlocks,uploadConfirmed} from './readiness';
 import {friendly} from './workflow';
 export default function Planner(props) {
     const {workspace,draft,edit,mode,setMode,save,notify,load,step,setStep,selected,setSelected,onImport,loadCompetition,validation,action,busy,run,stale,status,dirty,operations,results,routeVisible,onFocusFailure}=props;
     const objects=[...(workspace.map?.buoys||[]),...(workspace.map?.obstacles||[])];
     const approved=routeVisible&&!!workspace.approval&&!dirty&&!workspace.run_consumed;
     const mission=workspace.approval?.envelope.mission.mission_id||(workspace.execution?.generation_identity===draft.generation_identity?workspace.execution?.mission_id:null);
-    const uploaded=approved&&status?.mission_id===mission&&status?.state==='uploaded';
+    const uploaded=approved&&uploadConfirmed(status,mission,operations,results);
     const pending=operations.map(id=>results[id]).filter(r=>r&&r.mission_id===mission&&['pending','running'].includes(r.state)).at(-1);
     const report=workspace.map?.track_report;
     const blocks=reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission,offlineSurvey:report?.synthetic});
