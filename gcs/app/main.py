@@ -24,6 +24,7 @@ from .course_setup import prepare_task
 from .course_compiler import compile_course
 from .course_files import load_course, save_course, save_labeled_recording
 from .attempts import capture_start
+from .track_reports import synthetic_report_map
 from .run_builder import generate_run
 from .connections import Connections
 from .connection_manager import ConnectionManager, fresh, safe_to_leave, serial_devices
@@ -292,6 +293,8 @@ def fresh_vehicle():
 
 
 def validate_actual_start(approval):
+    if synthetic_report_map(approval['inputs']['map']):
+        raise HTTPException(409, 'Synthetic drone surveys are for offline planning only')
     status = fresh_vehicle()
     if manager.mismatch(status, manager.telemetry_snapshot()):
         raise HTTPException(409, 'Vehicle identity mismatch between mission API and live map telemetry. Correct Connections before Upload or Start.')

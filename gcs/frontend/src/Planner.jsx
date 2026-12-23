@@ -13,13 +13,19 @@ export default function Planner(props) {
     const mission=workspace.approval?.envelope.mission.mission_id||(workspace.execution?.generation_identity===draft.generation_identity?workspace.execution?.mission_id:null);
     const uploaded=approved&&status?.mission_id===mission&&status?.state==='uploaded';
     const pending=operations.map(id=>results[id]).filter(r=>r&&r.mission_id===mission&&['pending','running'].includes(r.state)).at(-1);
-    const blocks=reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission});
+    const report=workspace.map?.track_report;
+    const blocks=reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission,offlineSurvey:report?.synthetic});
     const manual=false,competition=true;
     return <>
       <fieldset className={"step-content"+(step===3?" build-step":step===2?" configuration-step":step===1?" map-step":"")} disabled={busy}>
+      {report?.synthetic&&<p className="callout warning">Synthetic drone survey · offline planning only</p>}
       {step===1&&<>
         {!workspace.map?<div className="map-entry-header"><span className="eyebrow">MAP PREPARATION</span><h2>Import your observations</h2><p>Load a survey, then check its objects before finding the course.</p><div className="button-row"><button onClick={loadCompetition}>Load full competition map</button><label className="button quiet">Import JSON / CSV<input aria-label="Import object map" type="file" accept=".json,.csv" onChange={onImport} hidden/></label></div></div>:<>
           <div className="map-entry-header compact-map-source"><strong>{objects.length} objects · {workspace.map.name||'Imported survey'}</strong><details><summary>Change map / source details</summary><div className="button-row"><button onClick={loadCompetition}>Load full competition map</button><label className="button quiet">Import JSON / CSV<input aria-label="Import object map" type="file" accept=".json,.csv" onChange={onImport} hidden/></label></div><p className="hint">Survey captured: {workspace.map.survey_time_source==='source'?(workspace.map.captured_at||'unknown'):'unknown / unverified'}. Imported: {workspace.map.imported_at||'unknown'}. {workspace.map.schema_version===3?'GPS map · unverified':'Simulator map'}.</p></details></div>
+          {report&&<details><summary>Drone report evidence</summary>
+            <p>Survey {report.survey_id} · revision {report.revision} · {report.source_mode}. Last observation {workspace.map.captured_at}.</p>
+            <ul>{report.tracks.map(track=><li key={track.id}>{track.id} · {track.class_id} · {track.association_status} / {track.estimate_status} · observed {track.last_observed_at} · unvalidated 95% ellipse {track.uncertainty.ellipse_en.semi_major_m.toFixed(2)} × {track.uncertainty.ellipse_en.semi_minor_m.toFixed(2)} m (semi-axes)</li>)}</ul>
+          </details>}
           <MapReview {...props}/>
         </>}
       </>}

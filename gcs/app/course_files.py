@@ -34,6 +34,8 @@ def load_course(content, format='json'):
         raise ValueError('Unsupported course file or profile version')
     object_map = point_map(raw['cleaned_map'])
     original = point_map(raw['original_observations'])
+    if 'track_report' in original:
+        object_map['track_report'] = deepcopy(original['track_report'])
     hints = validate_hints(object_map, raw.get('hints', {}))
     assignments = validate_assignments(object_map, raw.get('selected_assignments', {}), hints)
     return {'map': object_map, 'original_map': original, 'hints': hints,

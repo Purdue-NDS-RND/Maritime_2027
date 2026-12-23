@@ -51,6 +51,8 @@ class SessionWorkspace:
                 self.started_approval = None
             if 'map' in data:
                 updated['map'] = deepcopy(validate_map(data['map']))
+                if not data.get('new_import') and (report := (updated['original_map'] or {}).get('track_report')):
+                    updated['map']['track_report'] = deepcopy(report)
                 if data.get('new_import'):
                     updated['original_map'] = deepcopy(updated['map'])
                     updated['run_draft'] = new_run(updated['map'])
