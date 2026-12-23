@@ -775,3 +775,25 @@ Slalom`), including connector destinations. Full internal task IDs are available
 in the expandable diagnostics. Live waypoint counts and execution details appear
 only when the vehicle mission matches the reviewed mission. Command polling and
 the run summary are maintained in separate frontend modules.
+
+### Drone track report import
+
+Use **Map → Import JSON / CSV** to open one `maritime.track_report` JSON
+snapshot with `schema_version: 1`, such as one line from the drone's
+`reports.jsonl` saved as a `.json` file. The existing API entry point is
+`POST /api/import` with `X-Planner-Session` and a body containing the current
+`revision`, `format: "json"` and the file text in `content`.
+The synthetic boundary fixture is
+[`tests/fixtures/drone-track-report-v1-synthetic.json`](tests/fixtures/drone-track-report-v1-synthetic.json),
+the final report from the drone's deterministic analytic replay.
+
+The importer uses the producer's schema and reads the WGS84 latitude/longitude
+of every track as a point with its original ID. IDs are scoped to the survey,
+and each import replaces the previous session map. Category and planning type
+start as unknown and require operator review. The latest track observation
+determines the displayed capture time. **Drone report evidence** shows track
+status, last observation and the source's reported ellipse. The original JSON,
+including height, timestamps, provenance, covariance and shared factors, is
+retained in the map and reviewed-course save. The boat buffer remains an explicit
+operator setting. Synthetic reports are available for offline planning and
+cannot be uploaded or started.

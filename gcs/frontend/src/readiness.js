@@ -19,17 +19,18 @@ export function generationChecks(map,draft,stale) {
         {id:'settings',label:'Valid planning settings',ready:!settingsError({version:1,...draft,tower_avoidance:draft.tower_avoidance||{hard_m:draft.clearance_m,soft_m:draft.preferred_buffer_m??draft.clearance_m,strength:10,overrides:{}},task_overrides:{}}),detail:'Check speed, clearance and tower distances in Configure.',step:2},
     ].filter(check=>check.id!=='remaining'||partial);
 }
-export function reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission}) {
+export function reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission,offlineSurvey}) {
     const route=!routeVisible?'Generate a fresh route in Task setup first.':!draft.waypoints?.length?'Add at least one waypoint before validation.':'';
     const currentMission=approved&&mission&&status?.mission_id===mission;
     const execution=currentMission&&['starting','executing','stopping'].includes(status?.state)?'This mission is already starting, running or stopping. Monitor it or use Hold / Stop.':currentMission&&status?.state==='complete'?'This mission has finished. Generate and review a fresh attempt to run it again.':'';
     const working=busy?'Wait for the current request to finish.':'';
     const identity=status?.identity_mismatch?'Vehicle identity mismatch. Correct Connections before Upload or Start.':'';
+    const offline=offlineSurvey?'Synthetic drone surveys are for offline planning only.':'';
     return {
         validate:working||route,
         approve:working||route||(dirty?'Save and validate the edited route first.':!validation?.valid?'Validate the route and resolve its errors first.':approved?'This route is already approved.':''),
-        upload:working||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':status?.mode===10?'Select Loiter in Flight mode before uploading.':status?.armed&&status?.mode!==5?'Select Loiter for armed upload, or Hold / Stop then Disarm.':pending?.command==='upload'?'Upload is awaiting the boat’s acknowledgement and readback.':''),
-        start:working||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':pending?.command==='start'?'Start request is awaiting confirmation.':execution||(!uploaded?'Upload this approved route and wait for confirmation.':'')),
+        upload:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':status?.mode===10?'Select Loiter in Flight mode before uploading.':status?.armed&&status?.mode!==5?'Select Loiter for armed upload, or Hold / Stop then Disarm.':pending?.command==='upload'?'Upload is awaiting the boat’s acknowledgement and readback.':''),
+        start:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':pending?.command==='start'?'Start request is awaiting confirmation.':execution||(!uploaded?'Upload this approved route and wait for confirmation.':'')),
     };
 }
 export function errorText(detail) {
