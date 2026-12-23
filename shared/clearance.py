@@ -1,8 +1,8 @@
 """Static point-route validation with an operator-selected total buffer."""
 import math
-from .geometry import finite, segment_distance, to_local, polygon_clearance
+from .geometry import finite, to_local
 from .object_map import validate_map
-from .course import validate_course
+from .course import gap, validate_course, violates_gap
 from .avoidance import tower_policy, zones
 
 
@@ -41,25 +41,18 @@ def validate_route(object_map, draft, *, transit_finish=False):
     route = [start, *points]
     obstacles = [*object_map['buoys'], *object_map.get('obstacles', [])]
     def gap_to_object(obj, a, b):
-        if obj['type'] in ('point', 'cylinder'):
-            return segment_distance(to_local(obj['centre'],reference),a,b)-obj.get('radius_m', 0)
-        polygon = [to_local(p,reference) for p in obj['footprint']]
-        distance = min(polygon_clearance(polygon,a,0),polygon_clearance(polygon,b,0))
-        for c,d in zip(polygon,polygon[1:]+polygon[:1]):
-            # Segment intersection, including touching or collinear overlap.
-            def cross(p,q,r):
-                return (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])
-            if (max(min(a[0],b[0]),min(c[0],d[0])) <= min(max(a[0],b[0]),max(c[0],d[0]))
-                    and max(min(a[1],b[1]),min(c[1],d[1])) <= min(max(a[1],b[1]),max(c[1],d[1]))
-                    and cross(a,b,c)*cross(a,b,d) <= 0 and cross(c,d,a)*cross(c,d,b) <= 0):
-                return -1e-9
-            distance = min(distance,segment_distance(c,a,b),segment_distance(d,a,b))
-        return distance
-    for index, (a,b) in enumerate(zip(route, route[1:])):
+        return gap(obj, a, b, reference)
+
+    for index, (a, b) in enumerate(zip(route, route[1:])):
         for obj in obstacles:
-            gap = gap_to_object(obj,a,b)-zones(obj,draft,policy)[0]
-            if gap < -1e-7:
-                reject(f'leg {index} violates clearance buffer at {obj["id"]} by {-gap:.3f} m', list(to_local(obj['centre'],reference)))
+            distance = gap_to_object(obj, a, b)
+            hard = zones(obj, draft, policy)[0]
+            if violates_gap(obj, distance, hard, tolerance=1e-7):
+                location = list(to_local(obj['centre'], reference))
+                if obj['type'] == 'polygon' and distance == 0:
+                    reject(f'leg {index} intersects or touches polygon {obj["id"]}', location)
+                else:
+                    reject(f'leg {index} violates clearance buffer at {obj["id"]} by {hard-distance:.3f} m', location)
     finish = to_local(draft['finish'], reference)
     if not points or math.dist(points[-1], finish) > 0.001:
         reject('final waypoint must equal the selected finish centre', list(finish))
@@ -67,7 +60,8 @@ def validate_route(object_map, draft, *, transit_finish=False):
     if not 0 < finish_radius <= 1:
         reject('finish radius must be in (0, 1] m')
     for obj in obstacles:
-        if gap_to_object(obj,finish,finish) < zones(obj,draft,policy)[0] + (0 if draft.get('transit_finish') else finish_radius):
+        if violates_gap(obj, gap_to_object(obj, finish, finish),
+                        zones(obj, draft, policy)[0] + (0 if transit_finish else finish_radius)):
             reject('finish area violates clearance at ' + obj['id'], list(to_local(obj['centre'],reference)))
     course_errors, sections = validate_course(object_map, draft)
     errors.extend(course_errors)
