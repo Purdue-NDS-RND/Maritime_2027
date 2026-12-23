@@ -27,7 +27,7 @@ class NavigationCourse(Course):
         self.remaining_distance = []
 
     def edge(self, a, b, progress):
-        if self.clearance(a,b) < self.required-1e-7 or any(not contained(a,b,p,self.required) for p in self.polygons):
+        if not self.obstacles_clear(a, b, tolerance=1e-7) or any(not contained(a,b,p,self.required) for p in self.polygons):
             return None
         next_progress = progress
         for polygon, opening, centre, forward, active in self.waters:
