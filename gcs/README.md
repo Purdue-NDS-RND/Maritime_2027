@@ -800,3 +800,7 @@ including height, timestamps, provenance, covariance and shared factors, is
 retained in the map and reviewed-course save. The boat buffer remains an explicit
 operator setting. Synthetic reports are available for offline planning and
 cannot be uploaded or started.
+
+Stale, tentative and ambiguous tracks remain visible for review. Import
+preserves these flags. For nonsynthetic reports, the GCS has no automatic
+age or association cutoff for execution. Field eligibility remains open.

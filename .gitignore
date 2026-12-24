@@ -9,3 +9,5 @@ __pycache__/
 /.aws
 logs/*
 !logs/.gitkeep
+/boat/field.env
+/gcs/field.env

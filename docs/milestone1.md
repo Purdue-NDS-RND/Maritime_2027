@@ -14,6 +14,17 @@ current first milestone and supersedes the earlier plan to defer the custom
 GCS until after boat-only development. Boat-only testing remains the first
 implementation step and must remain possible without the GCS or drone.
 
+## Full-course integration checks
+
+The current GCS sends a separate approved start to the boat. The local
+integration checks exercised Gate, Slalom and Channel individually on the
+fixed and seed 45 competition maps. All 29 centers per map matched rendered
+geometry. Loopback HTTP tests used the boat command worker with simulated
+MAVLink replies. They covered upload readback, explicit Start, takeover,
+drift, stale position, reconnect, Stop and disarm. The ROS node test also
+passed. The simulator daemon was unavailable. The historical movement,
+passage, contact and settling results below apply to their original builds.
+
 ## Outcome
 
 Start the retained slalom simulation, import the true buoy locations into a

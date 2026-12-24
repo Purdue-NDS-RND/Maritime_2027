@@ -53,10 +53,9 @@ commands remain explicit.
 
 Both starts use the same launcher and application command; only the selected
 env file changes. Edit `sim.env` for simulation and `field.env` for hardware.
-`sim.env` ships with the existing simulator defaults. `field.env` is also tracked
-and defaults to USB device/group discovery with baud 115200; `field.env.example`
-is a reset template. Neither settings
-file is copied into the image. Changes take effect on the next launch.
+The repository includes simulator defaults and a field template. Keep host
+settings in an ignored local `field.env`. Review the HTTP interface and device
+selection before field use. Settings take effect on the next launch.
 
 ## Jetson field connections
 
@@ -64,6 +63,7 @@ On the Jetson, from `boat/`, do this once:
 
 ```bash
 make scan
+cp -n field.env.example field.env
 nano field.env
 ```
 
@@ -90,7 +90,7 @@ after USB reconnect/device changes; device hotplug is not guaranteed.
 Then use `make build`, `make test`, and `make field`. No ROS installation on the
 host or GPU access is required by this boat application. Edit `field.env` for
 hardware changes, then shut down/relaunch to apply them; no image rebuild is
-needed for those settings. The file is tracked in Git and excluded from the image build.
+needed for those settings. The image build excludes this file.
 `compose.yaml` holds the common application command and mounts. `COMPOSE_FILE`
 in each env selects that YAML; the serial template also selects the small
 `compose.serial.yaml` device/group overlay. There is no separate field application
