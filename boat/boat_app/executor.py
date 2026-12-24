@@ -51,7 +51,7 @@ class Executor:
         self.settled_duration_ms = 0
         self.start_expected = None
         self.start_target = None
-        self.start_outside_limit = False
+        self.start_position_error = None
         self.final_reached = False
         self.detail = "waiting for ArduPilot ground-rover or surface-boat heartbeat"
 
@@ -198,8 +198,9 @@ class Executor:
         self.heading = msg.hdg / 100 if getattr(msg, "hdg", 65535) != 65535 else None
         self.speed = math.hypot(msg.vx, msg.vy) / 100
         self.last_position = now
-        if self.state == "starting" and not self.within_start_distance():
-            self.start_outside_limit = True
+        if self.state == "starting" and self.start_position_error is None:
+            # Retain an excursion even if a later packet returns inside the limit.
+            self.start_position_error = self.start_distance_error()
         if self.state == "stopping":
             inside = distance_m(self.position, self.mission.waypoints[-1]) <= self.mission.finish_radius_m
             if not inside or self.speed > self.mission.finish_speed_m_s:
@@ -395,13 +396,19 @@ class Executor:
         elif observed != self.start_expected:
             raise MissionInterrupted("mode/arming changed during start; fresh upload/start required")
 
-    def within_start_distance(self):
-        return distance_m(self.position, self.mission.waypoints[0]) <= self.mission.max_start_distance_m
+    def start_distance_error(self):
+        if distance_m(self.position, self.mission.waypoints[0]) > self.mission.max_start_distance_m:
+            return "first waypoint exceeds max_start_distance_m"
+        start = self.mission.approved_start
+        if start is not None and distance_m(self.position, start) > 1.0:
+            return "boat moved more than 1 m from approved start"
+        return None
 
     def check_start_position(self):
         self.fresh()
-        if self.start_outside_limit or not self.within_start_distance():
-            raise MissionError("first waypoint exceeds max_start_distance_m")
+        error = self.start_position_error or self.start_distance_error()
+        if error:
+            raise MissionError(error)
 
     def set_start_mode(self, name):
         self.start_target = ((self.link.mode_mapping() or {}).get(name), self.armed)
@@ -416,7 +423,7 @@ class Executor:
             raise MissionError("start requires a freshly uploaded and verified mission")
         was_armed = self.armed
         self.start_expected = (self.mode, was_armed)
-        self.start_outside_limit = False
+        self.start_position_error = None
         auto_requested = False
         self.transition("starting", "checking stored mission and end behavior before AUTO")
         try:

@@ -136,7 +136,10 @@ accepts independent manually supplied missions without any GCS or drone.
 
 **Live boat** is the default start source. Generate captures position/heartbeat
 ages at most three seconds. Offline planning explicitly selects **Manual start**
-and a map location. Moving over 1 m from the approved start requires fresh
+and a map location. GCS includes the approved WGS84 start in the mission so the
+boat can recheck its 1 m limit during readback and before AUTO and arming.
+Deploy the updated boat parser with this GCS. Older parsers reject the extra
+field. Moving over 1 m from the approved start requires fresh
 planning/review. An earlier route or task progress never supplies a new planning
 start. Repeated Generate retains reviewed operator inputs and replaces all
 results atomically; failure leaves no executable previous or partial route.

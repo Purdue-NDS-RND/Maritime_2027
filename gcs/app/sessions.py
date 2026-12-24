@@ -281,7 +281,8 @@ class SessionWorkspace:
             inputs = deepcopy({'map': self.state['map'], 'draft': self.state['run_draft']})
             d = inputs['draft']
             approval_id = str(uuid.uuid4())
-            mission = {'mission_id': approval_id, 'waypoints': d['waypoints'], 'speed_m_s': d['speed_m_s'],
+            mission = {'mission_id': approval_id, 'approved_start': d['start'],
+                       'waypoints': d['waypoints'], 'speed_m_s': d['speed_m_s'],
                        'finish_radius_m': d['finish_radius_m'], 'finish_speed_m_s': .2, 'finish_settle_s': 5,
                        'timeout_s': d['execution_budget_s'], 'max_start_distance_m': 100}
             approval = {'approved_at': datetime.now(timezone.utc).isoformat(), 'inputs': inputs, 'validation': result,

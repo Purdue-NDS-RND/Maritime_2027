@@ -391,6 +391,42 @@ class ExecutorTests(unittest.TestCase):
                 with self.assertRaisesRegex(MissionError, "freshly uploaded"):
                     self.executor.start()
 
+    def test_approved_start_drift_inside_first_leg_limit_cancels_start(self):
+        for stage, armed in (("readback", False), ("readback", True),
+                             ("cursor", False), ("cursor", True), ("speed", False)):
+            with self.subTest(stage=stage, armed=armed):
+                self.setUp()
+                if armed:
+                    self.loiter()
+                self.executor.upload(replace(self.mission, approved_start=self.executor.position))
+                target, method = {
+                    "readback": (self.executor, "verify_download"),
+                    "cursor": (self.link, "mission_set_current_send"),
+                    "speed": (self.link, "command_long_send"),
+                }[stage]
+                original = getattr(target, method)
+
+                def drift(*args):
+                    original(*args)
+                    self.position(1000, Point(51.566169, -4.034345))
+                    self.position(1100)
+
+                setattr(target, method, drift)
+                with self.assertRaisesRegex(MissionError, "1 m from approved start"):
+                    self.executor.start()
+                self.assertEqual(self.executor.state, "failed")
+                self.assertEqual(("mode", 10) in self.link.commands, stage == "speed")
+                self.assertFalse(any(cmd == 400 for cmd, _ in self.link.commands))
+                self.assertEqual((self.link.mode, self.link.armed), (5 if armed else 4, armed))
+                with self.assertRaisesRegex(MissionError, "freshly uploaded"):
+                    self.executor.start()
+
+    def test_approved_start_allows_small_drift(self):
+        self.executor.upload(replace(self.mission, approved_start=self.executor.position))
+        self.position(1000, Point(51.566159, -4.034345))
+        self.executor.start()
+        self.assertEqual(self.executor.state, "executing")
+
     def test_start_distance_rechecked_during_readback_and_before_auto(self):
         for armed in (False, True):
             for stage in ("readback", "mission_current"):

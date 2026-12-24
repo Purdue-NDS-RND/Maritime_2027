@@ -49,6 +49,20 @@ class MissionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.load_changed(lambda d: d.update(waypoints=d['waypoints']*501))
 
+    def test_approved_start_is_optional_but_strict_and_fingerprinted(self):
+        data = json.loads(EXAMPLE.read_text())
+        legacy = Mission.parse(data)
+        self.assertEqual(legacy.as_dict(), data)
+        start = {"latitude": 51.566151, "longitude": -4.034345}
+        approved = Mission.parse(dict(data, approved_start=start))
+        self.assertEqual(approved.approved_start, Point(**start))
+        self.assertEqual(approved, Mission.parse(approved.as_dict()))
+        self.assertNotEqual(legacy.sha256, approved.sha256)
+        for bad in (None, {}, dict(start, latitude=True), dict(start, longitude=181),
+                    dict(start, latitude=float("nan")), dict(start, radius=100)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                Mission.parse(dict(data, approved_start=bad))
+
     def test_distance_direction_and_dateline(self):
         self.assertAlmostEqual(distance_m(Point(0, 0), Point(0, 0.001)), 111.195, places=2)
         self.assertAlmostEqual(distance_m(Point(0, 179.999), Point(0, -179.999)), 222.39, places=2)

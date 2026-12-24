@@ -263,7 +263,11 @@ run `MISSION_DIR=/absolute/directory make run`. It is mounted read-only;
 WGS84 degrees, speed is m/s, distances are metres and intervals are seconds.
 The finish area is centred on the final waypoint. The first waypoint must be
 within `max_start_distance_m` of the reported boat position throughout Start
-readback and before AUTO and any arm command. An unexpected heartbeat mode or
+readback and before AUTO and any arm command. GCS missions also carry
+`approved_start`, a WGS84 latitude/longitude point. The boat checks a separate
+1 m radius around that point at the same stages. A temporary excursion cancels
+Start even if the boat drifts back. Standalone missions can omit this field
+and retain the first-waypoint check. An unexpected heartbeat mode or
 arming change interrupts Start and preserves the observed operator state.
 The Start operation fails and a fresh upload and explicit Start are required.
 An armed Start from LOITER keeps the boat armed and requests AUTO before the

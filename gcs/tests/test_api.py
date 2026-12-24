@@ -102,6 +102,14 @@ class ApiTests(unittest.TestCase):
         self.generate();self.assertTrue(self.client.post('/api/validate').json()['valid'])
         r=self.client.post('/api/approve');self.assertEqual(r.status_code,200,r.text);return r.json()
 
+    def test_upload_includes_approved_start_separate_from_first_waypoint(self):
+        approval = self.approve()
+        self.command('upload')
+        mission = next(body['mission'] for _, method, body in self.calls if method == 'PUT')
+        self.assertEqual(mission['approved_start'], approval['inputs']['draft']['start'])
+        self.assertNotEqual(mission['approved_start'], mission['waypoints'][0])
+        self.assertEqual(mission['max_start_distance_m'], 100)
+
     def command(self,name):
         r=self.client.post('/api/'+name);self.assertEqual(r.status_code,200,r.text)
         return self.client.get('/api/operations/'+r.json()['operation_id']).json()
