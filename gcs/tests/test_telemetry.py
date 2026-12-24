@@ -13,9 +13,9 @@ from pymavlink import mavutil
 from gcs.app.telemetry import Telemetry, TelemetryConfig, open_connection
 
 
-def heartbeat(system=1, component=1):
+def heartbeat(system=1, component=1, vehicle_type=mavutil.mavlink.MAV_TYPE_SURFACE_BOAT):
     message = mavutil.mavlink.MAVLink_heartbeat_message(
-        mavutil.mavlink.MAV_TYPE_SURFACE_BOAT,
+        vehicle_type,
         mavutil.mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 128, 10, 4, 3)
     return source(message, system, component)
 
@@ -116,6 +116,21 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(value['heartbeat_age_s'], 0)
         self.assertEqual(value['gps_fix'], 3)
 
+    def test_both_vehicle_types_and_unrelated_heartbeat_cannot_refresh(self):
+        for vehicle_type in (mavutil.mavlink.MAV_TYPE_GROUND_ROVER,
+                             mavutil.mavlink.MAV_TYPE_SURFACE_BOAT):
+            with self.subTest(vehicle_type=vehicle_type):
+                self.setUp()
+                self.reader.ingest(heartbeat(vehicle_type=vehicle_type))
+                self.reader.ingest(position())
+                self.assertFalse(self.reader.snapshot()['stale'])
+                self.now += 4
+                for invalid in (mavutil.mavlink.MAV_TYPE_QUADROTOR,
+                                mavutil.mavlink.MAV_TYPE_GCS):
+                    self.reader.ingest(heartbeat(vehicle_type=invalid))
+                self.assertTrue(self.reader.snapshot()['stale'])
+                self.assertEqual(self.reader.snapshot()['heartbeat_age_s'], 4)
+
     def test_configuration(self):
         with patch.dict(os.environ, {'GCS_MAVLINK_CONNECTION': '/dev/ttyUSB0',
                                     'GCS_MAVLINK_BAUD': '115200',
@@ -198,7 +213,7 @@ class TelemetryTests(unittest.TestCase):
     def test_stream_ages_latest_snapshot_without_queued_history(self):
         from gcs.app.main import telemetry_events
         async def check():
-            stream = telemetry_events(self.reader)
+            stream = telemetry_events()
             first = json.loads((await anext(stream))[6:])
             self.assertTrue(first['stale'])
             self.reader.ingest(heartbeat())
@@ -211,12 +226,15 @@ class TelemetryTests(unittest.TestCase):
             self.assertEqual(value['position_age_s'], 4)
             self.assertTrue(value['stale'])
             await stream.aclose()
-        asyncio.run(check())
+        from gcs.app import main
+        with patch.object(main.manager, 'reader', self.reader):
+            asyncio.run(check())
 
     def test_api_lifespan_telemetry_does_not_call_boat(self):
         from fastapi.testclient import TestClient
         from gcs.app.main import app
-        with patch('gcs.app.main.boat', side_effect=AssertionError('boat API called')):
+        import tempfile
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ, {'GCS_DATA': data}), patch('gcs.app.main.boat', side_effect=AssertionError('boat API called')):
             with TestClient(app) as client:
                 value = client.get('/api/telemetry').json()
                 self.assertEqual(value['source'], 'mavlink')
@@ -237,7 +255,8 @@ class TelemetryTests(unittest.TestCase):
             http_port = http_socket.getsockname()[1]
             server = uvicorn.Server(uvicorn.Config(app, log_level='error'))
             thread = threading.Thread(target=server.run, kwargs={'sockets': [http_socket]})
-            with patch.dict(os.environ, {'GCS_MAVLINK_CONNECTION': f'udpin:127.0.0.1:{udp_port}'}), \
+            import tempfile
+            with tempfile.TemporaryDirectory() as data, patch.dict(os.environ, {'GCS_DATA': data, 'GCS_MAVLINK_CONNECTION': f'udpin:127.0.0.1:{udp_port}'}), \
                     patch('gcs.app.main.boat', side_effect=AssertionError('boat API called')):
                 thread.start()
                 try:
