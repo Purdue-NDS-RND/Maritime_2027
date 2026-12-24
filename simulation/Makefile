@@ -1,9 +1,15 @@
 .DEFAULT_GOAL := run
 
-.PHONY: run build build-cached rebuild validate smoke teleop sensor-smoke buoy-tracking-smoke down logs
+.PHONY: run random-course build build-cached rebuild validate smoke teleop sensor-smoke buoy-tracking-smoke down logs
 
 run:
 	@./scripts/run.sh
+
+# Development tool only: writes a new bundle, never starts/replaces a runtime.
+random-course:
+	@set --; [ -z "$${ROTATION:-}" ] || set -- "$$@" --rotation-deg "$$ROTATION"; \
+	[ "$${CHECK:-0}" != 1 ] || set -- "$$@" --check-compiler; \
+	python3 scripts/generate_course.py --seed "$${SEED:-42}" --variation "$${VARIATION:-moderate}" "$$@"
 
 build:
 	./scripts/run.sh --build-only
@@ -11,7 +17,8 @@ build:
 # Rebuild application/plugin sources over verified immutable source checkouts.
 # Uses the installed canonical runtime as its verified dependency base.
 build-cached:
-	docker build -f container/Dockerfile.cached \
+	../scripts/with-build-provenance.sh docker build -f container/Dockerfile.cached \
+		--build-arg MARITIME_SOURCE_REVISION --build-arg MARITIME_SOURCE_BRANCH --build-arg MARITIME_SOURCE_DIRTY \
 		--build-arg BASE_IMAGE="$${BASE_IMAGE:-maritime-sim:latest}" \
 		-t "$${SIM_IMAGE:-maritime-sim:latest}" .
 

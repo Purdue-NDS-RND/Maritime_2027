@@ -28,6 +28,9 @@ Explicit WORLD/SCENARIO selections and redirected input/output skip the menu.
 Environment:
   SCENARIO=one|gate|multi|repeated_red|slalom|competition  Launch a Gazebo buoy scenario (default competition)
   BUOY_SEED=<integer>      Deterministically randomize the selected scenario
+  COURSE_SEED=<integer>    Rotate/deform the full competition course reproducibly
+  COURSE_VARIATION=mild|moderate|strong  Layout variation (default moderate)
+  COURSE_ROTATION_DEG=<degrees> Optional fixed rotation, otherwise seeded 0..360
   BOAT_MODEL=single|dual   Select forward or -45/+45 degree camera boat
   WATER=calm|normal|harsh  Override water independently (default calm)
   SIM_GPU=auto|nvidia|mesa Prefer working NVIDIA graphics, or select a renderer
@@ -127,6 +130,10 @@ if ! flock -n 9; then
     echo "ERROR: another simulation launcher owns this project; use make down before starting a new run." >&2
     exit 1
 fi
+if [[ $action == up ]] && docker ps --format '{{.Names}}' | grep -q '^maritime-rover-sitl-rover-'; then
+    echo "ERROR: Wild Thumper is using the simulator ports; stop the other simulator before boat startup." >&2
+    exit 1
+fi
 for existing_container in ardupilot-blueboat-sim; do
     if docker container inspect "$existing_container" >/dev/null 2>&1; then
         echo "ERROR: existing project container $existing_container would be replaced; use make down first." >&2
@@ -180,6 +187,17 @@ if [[ -n ${BUOY_SEED:-} && -z $scenario ]]; then
     echo "ERROR: BUOY_SEED requires SCENARIO." >&2
     exit 2
 fi
+if [[ -n ${COURSE_SEED:-} ]]; then
+    [[ $scenario == competition && ${COURSE_SEED} =~ ^-?[0-9]+$ && -z ${BUOY_SEED:-} ]] || {
+        echo 'ERROR: COURSE_SEED requires SCENARIO=competition, an integer seed, and no BUOY_SEED.' >&2; exit 2;
+    }
+    case "${COURSE_VARIATION:-moderate}" in
+        mild|moderate|strong) ;;
+        *) echo 'ERROR: COURSE_VARIATION must be mild, moderate, or strong.' >&2; exit 2 ;;
+    esac
+elif [[ -n ${COURSE_VARIATION:-}${COURSE_ROTATION_DEG:-} ]]; then
+    echo 'ERROR: COURSE_VARIATION/COURSE_ROTATION_DEG require COURSE_SEED.' >&2; exit 2
+fi
 
 if [[ -n $scenario ]]; then
     case "$scenario" in
@@ -197,6 +215,11 @@ if [[ -n $scenario ]]; then
     )
     if [[ -n ${BUOY_SEED:-} ]]; then
         render_args+=(--seed "$BUOY_SEED")
+    fi
+    if [[ -n ${COURSE_SEED:-} ]]; then
+        render_args+=(--course-seed "$COURSE_SEED" --variation "${COURSE_VARIATION:-moderate}")
+        [[ -z ${COURSE_ROTATION_DEG:-} ]] || render_args+=(--rotation-deg "$COURSE_ROTATION_DEG")
+        printf 'Random course: seed=%s variation=%s rotation=%s\n' "$COURSE_SEED" "${COURSE_VARIATION:-moderate}" "${COURSE_ROTATION_DEG:-seeded}"
     fi
     python3 scripts/render_scenario.py "${render_args[@]}"
     export WORLD=active.sdf CAMERA_ENABLED=1
@@ -233,11 +256,11 @@ camera_model_dir=blueboat_rgbd
 case $build_mode in
     no-cache)
         echo "Rebuilding $SIM_IMAGE without cache..."
-        docker compose "${compose_files[@]}" build --no-cache
+        ../scripts/with-build-provenance.sh docker compose "${compose_files[@]}" build --no-cache
         ;;
     always)
         echo "Rebuilding $SIM_IMAGE..."
-        docker compose "${compose_files[@]}" build
+        ../scripts/with-build-provenance.sh docker compose "${compose_files[@]}" build
         ;;
     if-missing)
         need_build=0
@@ -248,7 +271,7 @@ case $build_mode in
         fi
         if [[ $need_build == 1 ]]; then
             echo "Building required simulator images (the first build can take several minutes)..."
-            docker compose "${compose_files[@]}" build
+            ../scripts/with-build-provenance.sh docker compose "${compose_files[@]}" build
         else
             echo "Reusing existing images"
         fi
