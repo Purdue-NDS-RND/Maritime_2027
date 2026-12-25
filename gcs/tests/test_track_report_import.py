@@ -104,3 +104,68 @@ class TrackReportImportTests(unittest.TestCase):
                 response = self.submit(report)
                 self.assertEqual(response.status_code, 422, response.text)
                 self.assertEqual(self.workspace.read(), baseline)
+
+    def test_geodesy_age_uncertainty_and_provenance_are_checked(self):
+        for mutate in (
+            lambda t: t["position_enu_m"].__setitem__(0,t["position_enu_m"][0]+100),
+            lambda t: t.update(age_s=20),
+            lambda t: t["uncertainty"]["ellipse_en"].update(semi_major_m=.001),
+            lambda t: t["uncertainty"]["covariance_en_m2"][0].__setitem__(0,0),
+            lambda t: t["uncertainty"].update(shared_factors={"bad":[[1],[2,3]]}),
+        ):
+            report=deepcopy(self.report)
+            mutate(report["tracks"][0])
+            self.assertEqual(self.submit(report).status_code,422)
+        self.submit(self.report)
+        saved=self.client.get("/api/course/file").json()
+        saved["cleaned_map"].pop("track_report")
+        self.assertEqual(self.submit(saved).status_code,422)
+        self.assertEqual(self.submit(saved["cleaned_map"]).status_code,422)
+        self.assertEqual(self.client.put("/api/workspace",json=dict(new_import=True,revision=1,map=saved["cleaned_map"])).status_code,422)
+
+    def test_nonsynthetic_is_still_unqualified_at_all_three_boundaries(self):
+        report=deepcopy(self.report)
+        report.update(synthetic=False,source_mode="recorded")
+        for t in report["tracks"]:
+            t["quality"]["status"]="unvalidated"
+        state=self.submit(report).json()
+        ref=state["map"]["geographic_reference"]
+        draft=dict(start=ref,waypoints=[ref],speed_m_s=1)
+        with patch.object(self.workspace,"validate",return_value={"valid":True}):
+            self.workspace.state["run_draft"]=draft
+            with self.assertRaisesRegex(ValueError,"offline planning"):
+                self.workspace.approve()
+        with patch.object(self.workspace,'approved',return_value={"inputs":{"map":state["map"],"draft":draft}}):
+            with patch.object(main,"boat") as boat:
+                for action in ("upload","start"):
+                    self.assertEqual(self.client.post("/api/"+action).status_code,409)
+                boat.assert_not_called()
+
+    def test_delay_between_upload_and_start(self):
+        from datetime import datetime,timedelta
+        from gcs.app.survey_review import passage_issues
+        from shared.geometry import to_gps
+        m=self.submit(self.report).json()["map"]
+        ref=m["geographic_reference"]
+        run=dict(start=ref,waypoints=[to_gps(5,0,ref)],speed_m_s=1)
+        uploaded=datetime.fromisoformat(m["captured_at"])
+        with patch.dict("os.environ",{"GCS_SURVEY_MAX_AGE_S":"10"}):
+            self.assertFalse(any("passage age" in x for x in passage_issues(m,run,uploaded)))
+            self.assertTrue(any("passage age" in x for x in passage_issues(m,run,uploaded+timedelta(seconds=6))))
+
+    def test_fit_round_trip(self):
+        points=[dict(id=t["id"],raw_enu_m=t["position_enu_m"],raw_wgs84=t["position_wgs84"],
+                     adjusted_enu_m=t["position_enu_m"],adjusted_wgs84=t["position_wgs84"],displacement_en_m=[0,0])
+                for t in self.report["tracks"]]
+        fit=dict(schema="maritime.distance_fit",report=self.report,applied=False,conflicts=["unknown match"],
+                 matches=[],points=points,specification=dict(source="test",distances=[],survey_id=self.report["survey_id"],revision=self.report["revision"]))
+        state=self.submit(fit).json()
+        edited=deepcopy(state["map"])
+        edited.pop("distance_fit")
+        edited["buoys"][0]["centre"]["latitude"]+=.000001
+        saved=self.client.put("/api/workspace",json=dict(revision=state["revision"],map=edited))
+        self.assertEqual(saved.json()["map"]["distance_fit"],fit)
+        course=self.client.get("/api/course/file").json()
+        self.assertEqual(self.submit(course).json()["original_map"]["distance_fit"],fit)
+        fit["points"][0]["displacement_en_m"]=[0,1]
+        self.assertEqual(self.submit(fit).status_code,422)

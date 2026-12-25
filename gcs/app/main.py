@@ -24,7 +24,7 @@ from .course_setup import prepare_task
 from .course_compiler import compile_course
 from .course_files import load_course, save_course, save_labeled_recording
 from .attempts import capture_start
-from .track_reports import synthetic_report_map
+from .survey_review import enforce_survey
 from .run_builder import generate_run
 from .connections import Connections
 from .connection_manager import ConnectionManager, fresh, safe_to_leave, serial_devices
@@ -147,7 +147,7 @@ def boat_at(target, generation, path, method='GET', body=None):
 def checked(function, *args, **kwargs):
     try:
         return function(*args, **kwargs)
-    except (ValueError, KeyError, TypeError, OSError, IndexError) as error:
+    except (ValueError, KeyError, TypeError, OSError, IndexError, OverflowError) as error:
         raise HTTPException(422, str(error)) from error
 
 
@@ -179,6 +179,8 @@ def read(request: IncomingRequest):
 
 @app.put('/api/workspace')
 def edit(request: IncomingRequest, data: dict):
+    if "new_import" in data:
+        raise HTTPException(422, "Use the import endpoint")
     return checked(session(request).edit, data)
 
 
@@ -294,8 +296,10 @@ def fresh_vehicle():
 
 def vehicle_approval(workspace):
     approval = checked(workspace.approved)
-    if synthetic_report_map(approval['inputs']['map']):
-        raise HTTPException(409, 'Synthetic drone surveys are for offline planning only')
+    try:
+        enforce_survey(approval['inputs']['map'], approval['inputs'].get('draft'))
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
     return approval
 
 

@@ -20,6 +20,8 @@ services:
       - 'c 166:* rw'
     environment:
       GCS_DATA: /data
+      GCS_SURVEY_MAX_AGE_S: ${GCS_SURVEY_MAX_AGE_S:-120}
+      GCS_SURVEY_CLEARANCE_M: ${GCS_SURVEY_CLEARANCE_M:-1.5}
       GCS_RECORDINGS: /recordings
       GCS_ORIGIN: ${GCS_ORIGIN:-http://localhost:8080}
       GCS_BOAT_URL: ${GCS_BOAT_URL:-http://127.0.0.1:8091}

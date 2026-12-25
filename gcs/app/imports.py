@@ -6,6 +6,7 @@ import io
 import json
 from shared.object_map import validate_map
 from .track_reports import track_report_map
+from .survey_review import validate_evidence
 
 
 def point_map(data):
@@ -18,13 +19,21 @@ def point_map(data):
             for key in ('radius_m', 'height_m', 'footprint', 'size_assumed'):
                 obj.pop(key, None)
         result.pop('size_defaults_m', None)
+    validate_evidence(result)
     return validate_map(result)
 
 
 def import_points(content, format='json'):
     raw = list(csv.DictReader(io.StringIO(content))) if format == 'csv' else json.loads(content)
+    if isinstance(raw, dict) and raw.get('schema') == 'maritime.distance_fit':
+        m = track_report_map(raw['report'])
+        m['distance_fit'] = raw
+        validate_evidence(m, original=True)
+        return m
     if isinstance(raw, dict) and raw.get('schema') == 'maritime.track_report':
-        return track_report_map(raw)
+        m = track_report_map(raw)
+        validate_evidence(m, original=True)
+        return m
     if isinstance(raw, dict) and 'schema_version' in raw:
         result = point_map(raw)
         legacy_import_time = result.get('schema_version') == 3 and 'imported_points' in result and 'imported_at' not in result and 'survey_time_source' not in result

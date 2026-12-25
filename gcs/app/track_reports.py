@@ -7,6 +7,8 @@ import re
 
 from jsonschema import Draft202012Validator
 from shared.object_map import validate_map
+from shared.run_builder import digest
+from .survey_review import check_track
 
 
 @lru_cache(maxsize=1)
@@ -47,6 +49,8 @@ def track_report_map(report):
     if not synthetic and report['source_mode'] in ('synthetic', 'gazebo'):
         raise ValueError('Drone track report has contradictory synthetic provenance')
 
+    if synthetic and report['source_mode']=='hardware':
+        raise ValueError('Synthetic hardware provenance')
     points = []
     observed = []
     for track in report['tracks']:
@@ -56,6 +60,7 @@ def track_report_map(report):
         last = observation_time(track['last_observed_at'])
         if not first <= last <= state_at or track['state_at'] != state_at:
             raise ValueError(f'Inconsistent observation times for {track["id"]}')
+        check_track(track,report["frame"]["origin"],state_at)
         observed.append(last)
         points.append({'id': track['id'], 'type': 'point', 'centre': gps(track['position_wgs84']),
                        'object_type': 'unknown', 'category': 'unknown'})
@@ -65,10 +70,5 @@ def track_report_map(report):
         'survey_time_source': 'source', 'captured_at': max(observed),
         'imported_at': datetime.now(timezone.utc).isoformat(),
         'geographic_reference': gps(report['frame']['origin']),
-        'buoys': points, 'obstacles': [], 'stations': [], 'track_report': report,
+        'buoys': points, 'obstacles': [], 'stations': [], 'track_report': report, 'survey_digest': digest(report),
     })
-
-
-def synthetic_report_map(object_map):
-    report = object_map.get('track_report')
-    return isinstance(report, dict) and report.get('synthetic') is True

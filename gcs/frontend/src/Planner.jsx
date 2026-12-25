@@ -14,17 +14,36 @@ export default function Planner(props) {
     const uploaded=approved&&uploadConfirmed(status,mission,operations,results);
     const pending=operations.map(id=>results[id]).filter(r=>r&&r.mission_id===mission&&['pending','running'].includes(r.state)).at(-1);
     const report=workspace.map?.track_report;
-    const blocks=reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission,offlineSurvey:report?.synthetic});
+    const oldest=report?.tracks.reduce((a,b)=>a.last_observed_at<b.last_observed_at?a:b);
+    const issues=[...new Set(report?.diagnostics.filter(d=>d.status==='ambiguous'||d.status==='rejected').map(d=>d.reason)||[])];
+    const fit=workspace.map?.distance_fit;
+    const blocks=reviewBlocks({draft,routeVisible,dirty,validation,approved,uploaded,stale,status,busy,pending,mission,offlineSurvey:!!report});
     const manual=false,competition=true;
     return <>
       <fieldset className={"step-content"+(step===3?" build-step":step===2?" configuration-step":step===1?" map-step":"")} disabled={busy}>
-      {report?.synthetic&&<p className="callout warning">Synthetic drone survey · offline planning only</p>}
+      {report&&<div className="callout warning">
+        <strong>{report.synthetic?'Synthetic':'Unqualified'} drone survey · offline planning only</strong>
+        <p>Oldest observation · {oldest.id} · {oldest.last_observed_at} · {oldest.age_s.toFixed(2)} s old at report time</p>
+        <p>{report.tracks.filter(t=>t.estimate_status==='stale'||t.association_status!=='confirmed').length} stale or unresolved tracks. {issues.join(' · ')}</p>
+        {fit&&<p>Distance fit · {fit.specification.source} · {fit.applied?'available for review':'raw retained'} {fit.conflicts.join(' · ')}</p>}
+      </div>}
       {step===1&&<>
         {!workspace.map?<div className="map-entry-header"><span className="eyebrow">MAP PREPARATION</span><h2>Import your observations</h2><p>Load a survey, then check its objects before finding the course.</p><div className="button-row"><button onClick={loadCompetition}>Load full competition map</button><label className="button quiet">Import JSON / CSV<input aria-label="Import object map" type="file" accept=".json,.csv" onChange={onImport} hidden/></label></div></div>:<>
           <div className="map-entry-header compact-map-source"><strong>{objects.length} objects · {workspace.map.name||'Imported survey'}</strong><details><summary>Change map / source details</summary><div className="button-row"><button onClick={loadCompetition}>Load full competition map</button><label className="button quiet">Import JSON / CSV<input aria-label="Import object map" type="file" accept=".json,.csv" onChange={onImport} hidden/></label></div><p className="hint">Survey captured: {workspace.map.survey_time_source==='source'?(workspace.map.captured_at||'unknown'):'unknown / unverified'}. Imported: {workspace.map.imported_at||'unknown'}. {workspace.map.schema_version===3?'GPS map · unverified':'Simulator map'}.</p></details></div>
           {report&&<details><summary>Drone report evidence</summary>
             <p>Survey {report.survey_id} · revision {report.revision} · {report.source_mode}. Last observation {workspace.map.captured_at}.</p>
-            <ul>{report.tracks.map(track=><li key={track.id}>{track.id} · {track.class_id} · {track.association_status} / {track.estimate_status} · observed {track.last_observed_at} · unvalidated 95% ellipse {track.uncertainty.ellipse_en.semi_major_m.toFixed(2)} × {track.uncertainty.ellipse_en.semi_minor_m.toFixed(2)} m (semi-axes)</li>)}</ul>
+            <ul>{report.tracks.map(track=><li key={track.id}>{track.id} · {track.class_id} · {track.association_status} / {track.estimate_status} · observed {track.last_observed_at} · age {track.age_s.toFixed(2)} s at report · unvalidated 95% ellipse {track.uncertainty.ellipse_en.semi_major_m.toFixed(2)} × {track.uncertainty.ellipse_en.semi_minor_m.toFixed(2)} m (semi-axes)</li>)}</ul>
+          </details>}
+          {fit&&<details><summary>Raw and adjusted survey positions</summary>
+            <p>East, north in metres. Select a map to replace the current track positions. Labels stay unchanged.</p>
+            {['raw','adjusted'].map(key=><button key={key} disabled={key==='adjusted'&&!fit.applied} onClick={()=>{
+              const buoys=workspace.map.buoys.map(b=>{
+                const point=fit.points.find(p=>p.id===b.id)?.[key+'_wgs84'];
+                return point?{...b,centre:{latitude:point.latitude_deg,longitude:point.longitude_deg}}:b;
+              });
+              run(async()=>{await save({...workspace,map:{...workspace.map,buoys}},true);setSelected("");});
+            }}>Use {key} positions</button>)}
+            <ul>{fit.points.map(p=><li key={p.id}>{p.id} · {p.raw_enu_m.slice(0,2).map(v=>v.toFixed(3)).join(', ')} → {p.adjusted_enu_m.slice(0,2).map(v=>v.toFixed(3)).join(', ')}</li>)}</ul>
           </details>}
           <MapReview {...props}/>
         </>}

@@ -9,6 +9,7 @@ from shared.run_builder import INPUTS, digest, validate_run
 from shared.clearance import validate_route
 from .settings import defaults, effective_settings, validate_settings
 from .run_builder import new_run
+from .survey_review import enforce_survey, validate_evidence
 from .course_compiler import binding, validate_hints, validate_assignments
 
 
@@ -52,7 +53,12 @@ class SessionWorkspace:
             if 'map' in data:
                 updated['map'] = deepcopy(validate_map(data['map']))
                 if not data.get('new_import') and (report := (updated['original_map'] or {}).get('track_report')):
-                    updated['map']['track_report'] = deepcopy(report)
+                    for key in ('track_report','survey_digest','distance_fit'):
+                        if key in updated['original_map']:
+                            updated['map'][key] = deepcopy(updated['original_map'][key])
+                        else:
+                            updated['map'].pop(key,None)
+                validate_evidence(updated['map'])
                 if data.get('new_import'):
                     updated['original_map'] = deepcopy(updated['map'])
                     updated['run_draft'] = new_run(updated['map'])
@@ -280,6 +286,7 @@ class SessionWorkspace:
                 raise ValueError(json.dumps(result))
             inputs = deepcopy({'map': self.state['map'], 'draft': self.state['run_draft']})
             d = inputs['draft']
+            enforce_survey(inputs["map"],d)
             approval_id = str(uuid.uuid4())
             mission = {'mission_id': approval_id, 'approved_start': d['start'],
                        'waypoints': d['waypoints'], 'speed_m_s': d['speed_m_s'],

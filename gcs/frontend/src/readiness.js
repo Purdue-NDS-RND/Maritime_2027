@@ -31,10 +31,10 @@ export function reviewBlocks({draft,routeVisible,dirty,validation,approved,uploa
     const execution=currentMission&&['starting','executing','stopping'].includes(status?.state)?'This mission is already starting, running or stopping. Monitor it or use Hold / Stop.':currentMission&&status?.state==='complete'?'This mission has finished. Generate and review a fresh attempt to run it again.':'';
     const working=busy?'Wait for the current request to finish.':'';
     const identity=status?.identity_mismatch?'Vehicle identity mismatch. Correct Connections before Upload or Start.':'';
-    const offline=offlineSurvey?'Synthetic drone surveys are for offline planning only.':'';
+    const offline=offlineSurvey?'Unqualified drone surveys are for offline planning only.':'';
     return {
         validate:working||route,
-        approve:working||route||(dirty?'Save and validate the edited route first.':!validation?.valid?'Validate the route and resolve its errors first.':approved?'This route is already approved.':''),
+        approve:working||offline||route||(dirty?'Save and validate the edited route first.':!validation?.valid?'Validate the route and resolve its errors first.':approved?'This route is already approved.':''),
         upload:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':status?.mode===10?'Select Loiter in Flight mode before uploading.':status?.armed&&status?.mode!==5?'Select Loiter for armed upload, or Hold / Stop then Disarm.':pending?.command==='upload'?'Upload is awaiting the boat’s acknowledgement and readback.':''),
         start:working||offline||identity||route||(!approved?'Validate and approve this route first.':stale?'Reconnect the boat and wait for fresh position and heartbeat.':pending?.command==='start'?'Start request is awaiting confirmation.':pending?.command==='upload'?'Upload is awaiting the boat’s acknowledgement and readback.':execution||(!uploaded?'Upload this approved route and wait for confirmation.':'')),
     };
