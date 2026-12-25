@@ -25,6 +25,71 @@ drift, stale position, reconnect, Stop and disarm. The ROS node test also
 passed. The simulator daemon was unavailable. The historical movement,
 passage, contact and settling results below apply to their original builds.
 
+## Competition SITL checks on 2026-12-24
+
+The headless Gazebo/ArduPilot runs tested revision
+`5fe9f24d5a54eb9d830e7a74bff9bd3dfd8351a0` through the GCS HTTP API and
+boat worker. The local harness used a MAVLink relay and a two-job simulator
+build. Each card ran as a separate mission. Both competition maps matched all
+29 active object centres. Four-position, two-heading SIMSTATE alignment had
+maximum errors of 0.016 m (fixed) and 0.0193 m (seed 45). These comparisons
+used simulator truth.
+
+The target was 0.5 m/s with a 1.5 m planning buffer. Independent evaluation
+required 0.25 m minimum whole-hull clearance and settling within 1 m at or
+below 0.2 m/s for 5 s. All eight runs below met clearance and settling, had
+zero mission-window contacts and confirmed LOITER, then separate Stop and
+disarm. Deliberate contact after each mission qualified the recorder. The
+Slalom card covers four turns and the exit gate. The starting gate is separate.
+
+| Layout | Card and run | Start | Elapsed (s) | Min hull clearance (m) | Passage result |
+| --- | --- | --- | ---: | ---: | --- |
+| Fixed | Gate `gate5` | Manual | 44.6 | 1.293 | Pass |
+| Fixed | Slalom `slalom1` | Manual | 146.2 | 0.839 | Pass |
+| Fixed | Channel `channel2` | Manual | 77.4 | 3.846 | Pass |
+| Seed 45 | Gate `seedgate2` | Live | 44.3 | 0.797 | Pass |
+| Seed 45 | Channel `seedchannel1` | Live | 192.6 | 0.797 | Pass |
+| Seed 45 | Slalom `seedslalom1` | Manual | 143.6 | 0.744 | Exit reversal |
+| Seed 45 | Slalom `seedslalom2` | Live | 152.0 | 0.760 | Exit reversal |
+| Seed 45 | Slalom `seedslalom3` | Manual | 157.9 | 0.744 | Pass, edited finish |
+
+For seed 45 Gate and Channel, the actual start put the first leg 0.034 m
+inside the required buffer at `observed_009`. Upload rejected both Manual
+plans. Regenerating and approving from the live position resolved the clearance
+and passage errors. Fixed Channel used a disarmed Gazebo pose reset to its
+Manual start after an earlier arm rejection. Fixed Gate `gate4` was
+inconclusive because the contact probe lacked evidence. After the `gate5`
+motion pass, the harness encountered a stale-session HTTP 409 on target change.
+
+Both original seed 45 Slalom routes ended at ENU (−4.147, −54.166) m. The
+projected stern crossed back over the exit plane during the turn by 0.053 m
+and 0.054 m respectively, then cleared again. The boat reported completion
+in both cases. Moving the finish to (−1.25, −58) m and regenerating changed
+the route from 10 to 11 waypoints. The single pass establishes feasibility
+for that route. Repeatability and the effect of the finish alone remain open.
+
+The final 12 control cases passed across retries. The first readback test
+requested MANUAL while already in MANUAL and reached AUTO. Starting in HOLD
+produced an observed mode change and interrupted Start. The first drift and
+pre-arm injections also reached AUTO. With the relay preserving FCU IDs on
+modified position frames, both tests blocked Start. The reboot retry allowed
+GPS recovery before disarm. The movement/HOLD/RTL/disarm smoke passed after
+one setup abort and one 20 s arm timeout.
+
+Final suites recorded 660 passes and one NVIDIA-only skip (246 drone, 197
+GCS, 70 boat, 44 frontend, 95 simulator, one container contact test and
+seven local harness tests). The frontend build and overlapping simulator
+validation passed. Local evidence is under `simulation/logs/prompt2-20261224/`
+in `index.json`, the run directories and `suites1/` through `suites3/`.
+
+The separate Iris SITL hover, landing and disarm produced 30 accepted
+simulated observations of one of 23 markers. Scripted viewpoints covered
+all 23 with 195 observations and 0.030 m p95 horizontal error at 1 px
+injected noise. See `simulation/logs/drone-sitl/`. The GCS accepts a single
+v1 drone track report for review and blocks synthetic Upload and Start.
+These boat trials used simulator maps. Survey coverage, measured geolocation,
+field map eligibility, radio transfer and physical boat clearance remain open.
+
 ## Outcome
 
 Start the retained slalom simulation, import the true buoy locations into a
@@ -167,7 +232,7 @@ The separate 2026-11-04 drone portable milestone now supplies a tested synthetic
 pixel/state-to-GPS demonstration with uncertainty and identities; see
 [drone commands](../drone/README.md). It does not change this historical boat milestone,
 its perfect simulator-map assumption or its acceptance results. No boat motion/simulator
-trial was rerun for the drone implementation. Real sensing and GCS map import remain open.
+trial was rerun for the drone implementation. Real sensing remains open. The later GCS snapshot importer is described above.
 Portable evidence: 74 drone tests and 11 unchanged GCS workspace tests passed; both
 demonstrations and independent recorded replay ran. Three same-class identities persisted
 with zero synthetic identity errors, and configured shared GNSS variance was retained.
