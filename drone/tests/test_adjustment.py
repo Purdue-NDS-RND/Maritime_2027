@@ -80,3 +80,19 @@ def test_refuse_bad_matches(settings):
         assert not result["applied"] and result["conflicts"]
     s["distances"].append(dict(pair, distance_m=4.1))
     assert not adjust(r, s)["applied"]
+
+
+def test_joint_fit_rejects_contradiction_and_keeps_sparse_translation(settings):
+    report, spec = fixture(settings, (0.5, 0.5, 0.5))
+    pair = spec["distances"][0]
+    spec["distances"].extend(
+        [dict(pair, ids=["1", "2"]), dict(pair, ids=["0", "2"], distance_m=9)]
+    )
+    assert adjust(report, spec)["conflicts"]
+    spec["distances"].pop()
+    solve = adjust(report, spec)
+    assert solve["applied"]
+    assert np.allclose(
+        [p["adjusted_enu_m"][0] for p in solve["points"]], [0.9, 4.9, 8.9], atol=1e-6
+    )
+    assert [p["raw_enu_m"][0] for p in solve["points"]] == [0.5, 4.9, 9.3]

@@ -181,3 +181,33 @@ def adjust(report, specification):
         absolute_reference=bool(anchors and not issues),
         posterior_coverage_validated=False,
     )
+
+
+def main():
+    """Write a new review bundle without changing either source file."""
+    import argparse
+    import json
+    from pathlib import Path
+    from .reporting import ReportEncoder
+    from .validation import load_json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--spec", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    report = load_json(args.report)
+    geo = GeodeticConverter(report["frame"]["origin"])
+    ReportEncoder({}, geo, None).validate(report)
+    result = adjust(report, load_json(args.spec))
+    text = json.dumps(result, indent=2, allow_nan=False)
+    with args.output.open("x") as stream:
+        stream.write(text + "\n")
+    if result["conflicts"]:
+        raise SystemExit(
+            "Raw positions retained. Review conflicts in " + str(args.output)
+        )
+
+
+if __name__ == "__main__":
+    main()
