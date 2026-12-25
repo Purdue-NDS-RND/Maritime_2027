@@ -1,0 +1,484 @@
+{
+  "built-in": {
+    "gate": {
+      "steps": [
+        {
+          "id": "gate",
+          "type": "gate",
+          "setup": {
+            "finish_radius_m": 1.0,
+            "course_confirmed": true,
+            "passages": [
+              {
+                "id": "gate_1",
+                "kind": "gate",
+                "red": "dodge_gate_a_red",
+                "green": "dodge_gate_a_green"
+              }
+            ],
+            "direction": [
+              -1.0,
+              -8.166800568379392e-12
+            ],
+            "finish": {
+              "latitude": 51.566151,
+              "longitude": -4.034564892711837
+            },
+            "entry_radius_m": 1,
+            "exit_radius_m": 1
+          }
+        }
+      ],
+      "settings": {
+        "speed_m_s": 0.5,
+        "clearance_m": 1.5,
+        "preferred_buffer_m": 1.5,
+        "tower_avoidance": {
+          "hard_m": 1.8,
+          "soft_m": 10,
+          "strength": 10,
+          "overrides": {}
+        }
+      },
+      "planning_area": [
+        {
+          "latitude": 51.56579167388635,
+          "longitude": -4.035717878882703
+        },
+        {
+          "latitude": 51.56579167388635,
+          "longitude": -4.0340559728668
+        },
+        {
+          "latitude": 51.56642049458523,
+          "longitude": -4.034055970868143
+        },
+        {
+          "latitude": 51.56642049458523,
+          "longitude": -4.035717888376323
+        }
+      ],
+      "start": {
+        "latitude": 51.566151,
+        "longitude": -4.034345
+      },
+      "attempt": {
+        "mode": "full",
+        "start_source": "manual"
+      },
+      "sizes_confirmed": true,
+      "shared_crossings": [],
+      "execution_budget_s": 900
+    },
+    "slalom": {
+      "steps": [
+        {
+          "id": "slalom",
+          "type": "slalom",
+          "setup": {
+            "finish_radius_m": 1.0,
+            "course_confirmed": true,
+            "passages": [
+              {
+                "id": "turn_1",
+                "kind": "turn",
+                "buoy": "dodge_turn_1",
+                "side": "left"
+              },
+              {
+                "id": "turn_2",
+                "kind": "turn",
+                "buoy": "dodge_turn_2",
+                "side": "right"
+              },
+              {
+                "id": "turn_3",
+                "kind": "turn",
+                "buoy": "dodge_turn_3",
+                "side": "left"
+              },
+              {
+                "id": "turn_4",
+                "kind": "turn",
+                "buoy": "dodge_turn_4",
+                "side": "right"
+              },
+              {
+                "id": "gate_2",
+                "kind": "gate",
+                "red": "dodge_gate_b_red",
+                "green": "dodge_gate_b_green"
+              }
+            ],
+            "direction": [
+              -1.0,
+              -8.166800568379392e-12
+            ],
+            "finish": {
+              "latitude": 51.56618244103494,
+              "longitude": -4.035225611653617
+            },
+            "entry_radius_m": 1,
+            "exit_radius_m": 1
+          }
+        }
+      ],
+      "settings": {
+        "speed_m_s": 0.5,
+        "clearance_m": 1.5,
+        "preferred_buffer_m": 1.5,
+        "tower_avoidance": {
+          "hard_m": 1.8,
+          "soft_m": 10,
+          "strength": 10,
+          "overrides": {}
+        }
+      },
+      "planning_area": [
+        {
+          "latitude": 51.56579167388635,
+          "longitude": -4.035717878882703
+        },
+        {
+          "latitude": 51.56579167388635,
+          "longitude": -4.0340559728668
+        },
+        {
+          "latitude": 51.56642049458523,
+          "longitude": -4.034055970868143
+        },
+        {
+          "latitude": 51.56642049458523,
+          "longitude": -4.035717888376323
+        }
+      ],
+      "start": {
+        "latitude": 51.566151,
+        "longitude": -4.034345
+      },
+      "attempt": {
+        "mode": "full",
+        "start_source": "manual"
+      },
+      "sizes_confirmed": true,
+      "shared_crossings": [],
+      "execution_budget_s": 900
+    },
+    "channel": {
+      "steps": [
+        {
+          "id": "channel",
+          "type": "channel",
+          "setup": {
+            "finish_radius_m": 1.0,
+            "course_confirmed": true,
+            "passages": [],
+            "direction": [
+              1.3443120438136775e-13,
+              -1.0
+            ],
+            "channel_chains": {
+              "left": [
+                "evade_left_0",
+                "evade_left_1",
+                "evade_left_2"
+              ],
+              "right": [
+                "evade_right_0",
+                "evade_right_1",
+                "evade_right_2"
+              ]
+            },
+            "finish": {
+              "latitude": 51.56594629191305,
+              "longitude": -4.035314745486187
+            },
+            "entry_radius_m": 1,
+            "exit_radius_m": 1
+          }
+        }
+      ],
+      "settings": {
+        "speed_m_s": 0.5,
+        "clearance_m": 1.5,
+        "preferred_buffer_m": 1.5,
+        "tower_avoidance": {
+          "hard_m": 1.8,
+          "soft_m": 10,
+          "strength": 10,
+          "overrides": {}
+        }
+      },
+      "planning_area": [
+        {
+          "latitude": 51.56579167388635,
+          "longitude": -4.035717878882703
+        },
+        {
+          "latitude": 51.56579167388635,
+          "longitude": -4.0340559728668
+        },
+        {
+          "latitude": 51.56642049458523,
+          "longitude": -4.034055970868143
+        },
+        {
+          "latitude": 51.56642049458523,
+          "longitude": -4.035717888376323
+        }
+      ],
+      "start": {
+        "latitude": 51.566195915764204,
+        "longitude": -4.035314690342549
+      },
+      "attempt": {
+        "mode": "full",
+        "start_source": "manual"
+      },
+      "sizes_confirmed": true,
+      "shared_crossings": [],
+      "execution_budget_s": 900
+    }
+  },
+  "seed45": {
+    "gate": {
+      "steps": [
+        {
+          "id": "gate",
+          "type": "gate",
+          "setup": {
+            "finish_radius_m": 1.0,
+            "course_confirmed": true,
+            "passages": [
+              {
+                "id": "gate_1",
+                "kind": "gate",
+                "red": "dodge_gate_a_red",
+                "green": "dodge_gate_a_green"
+              }
+            ],
+            "direction": [
+              -0.0917527409686078,
+              -0.9957818207442569
+            ],
+            "finish": {
+              "latitude": 51.56601539072515,
+              "longitude": -4.034329748512863
+            },
+            "entry_radius_m": 1,
+            "exit_radius_m": 1
+          }
+        }
+      ],
+      "settings": {
+        "speed_m_s": 0.5,
+        "clearance_m": 1.5,
+        "preferred_buffer_m": 1.5,
+        "tower_avoidance": {
+          "hard_m": 1.8,
+          "soft_m": 10,
+          "strength": 10,
+          "overrides": {}
+        }
+      },
+      "planning_area": [
+        {
+          "latitude": 51.56538256245895,
+          "longitude": -4.034630069992747
+        },
+        {
+          "latitude": 51.56538256245895,
+          "longitude": -4.03372027467703
+        },
+        {
+          "latitude": 51.566353126224115,
+          "longitude": -4.033720268009193
+        },
+        {
+          "latitude": 51.566353126224115,
+          "longitude": -4.034630073035364
+        }
+      ],
+      "start": {
+        "latitude": 51.566151,
+        "longitude": -4.034345
+      },
+      "attempt": {
+        "mode": "full",
+        "start_source": "manual"
+      },
+      "sizes_confirmed": true,
+      "shared_crossings": [],
+      "execution_budget_s": 900
+    },
+    "slalom": {
+      "steps": [
+        {
+          "id": "slalom",
+          "type": "slalom",
+          "setup": {
+            "finish_radius_m": 1.0,
+            "course_confirmed": true,
+            "passages": [
+              {
+                "id": "turn_1",
+                "kind": "turn",
+                "buoy": "dodge_turn_1",
+                "side": "left"
+              },
+              {
+                "id": "turn_2",
+                "kind": "turn",
+                "buoy": "dodge_turn_2",
+                "side": "right"
+              },
+              {
+                "id": "turn_3",
+                "kind": "turn",
+                "buoy": "dodge_turn_3",
+                "side": "left"
+              },
+              {
+                "id": "turn_4",
+                "kind": "turn",
+                "buoy": "dodge_turn_4",
+                "side": "right"
+              },
+              {
+                "id": "gate_2",
+                "kind": "gate",
+                "red": "dodge_gate_b_red",
+                "green": "dodge_gate_b_green"
+              }
+            ],
+            "direction": [
+              -0.0917527409686078,
+              -0.9957818207442569
+            ],
+            "finish": {
+              "latitude": 51.56566441663637,
+              "longitude": -4.034404928361788
+            },
+            "entry_radius_m": 1,
+            "exit_radius_m": 1
+          }
+        }
+      ],
+      "settings": {
+        "speed_m_s": 0.5,
+        "clearance_m": 1.5,
+        "preferred_buffer_m": 1.5,
+        "tower_avoidance": {
+          "hard_m": 1.8,
+          "soft_m": 10,
+          "strength": 10,
+          "overrides": {}
+        }
+      },
+      "planning_area": [
+        {
+          "latitude": 51.56538256245895,
+          "longitude": -4.034630069992747
+        },
+        {
+          "latitude": 51.56538256245895,
+          "longitude": -4.03372027467703
+        },
+        {
+          "latitude": 51.566353126224115,
+          "longitude": -4.033720268009193
+        },
+        {
+          "latitude": 51.566353126224115,
+          "longitude": -4.034630073035364
+        }
+      ],
+      "start": {
+        "latitude": 51.566151,
+        "longitude": -4.034345
+      },
+      "attempt": {
+        "mode": "full",
+        "start_source": "manual"
+      },
+      "sizes_confirmed": true,
+      "shared_crossings": [],
+      "execution_budget_s": 900
+    },
+    "channel": {
+      "steps": [
+        {
+          "id": "channel",
+          "type": "channel",
+          "setup": {
+            "finish_radius_m": 1.0,
+            "course_confirmed": true,
+            "passages": [],
+            "direction": [
+              0.9896741433738709,
+              -0.1433355850345431
+            ],
+            "channel_chains": {
+              "left": [
+                "evade_left_0",
+                "evade_left_1",
+                "evade_left_2"
+              ],
+              "right": [
+                "evade_right_0",
+                "evade_right_1",
+                "evade_right_2"
+              ]
+            },
+            "finish": {
+              "latitude": 51.56557275097869,
+              "longitude": -4.034050317507594
+            },
+            "entry_radius_m": 1,
+            "exit_radius_m": 1
+          }
+        }
+      ],
+      "settings": {
+        "speed_m_s": 0.5,
+        "clearance_m": 1.5,
+        "preferred_buffer_m": 1.5,
+        "tower_avoidance": {
+          "hard_m": 1.8,
+          "soft_m": 10,
+          "strength": 10,
+          "overrides": {}
+        }
+      },
+      "planning_area": [
+        {
+          "latitude": 51.56538256245895,
+          "longitude": -4.034630069992747
+        },
+        {
+          "latitude": 51.56538256245895,
+          "longitude": -4.03372027467703
+        },
+        {
+          "latitude": 51.566353126224115,
+          "longitude": -4.033720268009193
+        },
+        {
+          "latitude": 51.566353126224115,
+          "longitude": -4.034630073035364
+        }
+      ],
+      "start": {
+        "latitude": 51.566151,
+        "longitude": -4.034345
+      },
+      "attempt": {
+        "mode": "full",
+        "start_source": "manual"
+      },
+      "sizes_confirmed": true,
+      "shared_crossings": [],
+      "execution_budget_s": 900
+    }
+  }
+}
