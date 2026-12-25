@@ -6,6 +6,17 @@ normalization, Docker deployment, sustained runtime and physical acceptance rema
 Owners below identify responsibility areas, not assigned teammates. Numerical acceptance
 limits must be set with boat/GCS owners before declaring deployment readiness.
 
+## V2 simulation evidence
+
+- SP-11, SP-21, SP-38 and SP-42 now have final-map scoring, correlated
+  simulation priors, delivery and height checks, persistent warnings and
+  repeated-layout replay. Physical reference pixels and water datum remain open.
+- SP-43 has an optional joint distance fit. Keep it off by default given
+  regressions on independent pairs and absolute positions.
+- SP-22, SP-23 and SP-25 have review-only import, saved evidence, backend
+  guards and a separate Iris-to-boat simulator trial. See [results](../REVISIONS.md#v2-validation).
+  No report version currently grants field execution.
+
 ## Completed foundation
 
 - [x] Review the provided CUASC vision pipeline and Maritime integration boundaries.

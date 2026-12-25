@@ -5,6 +5,13 @@ One ROS 2 Jazzy node owns a direct `pymavlink` connection inside a separate
 container. ArduPilot controls motion. Cameras, simulator truth, MAVROS, Nav2,
 the drone and GCS are not dependencies.
 
+For [paired SITL checks](../simulation/docs/USING_THE_SIM.md#paired-survey-validation),
+the GCS sends the existing GPS mission through the same upload, readback and
+Start path. Keep the vehicle result separate from independent whole-hull
+acceptance. The seed 45 Slalom can settle after reversing over the exit.
+The survey review restrictions live in the GCS. Manual mission commands below
+remain independent.
+
 The local-file example below tests supplied-route execution; full simulator
 slalom acceptance is recorded in [Milestone 1](../docs/milestone1.md). See the
 [execution reference](../docs/boat_execution.md) for behavior and limits.

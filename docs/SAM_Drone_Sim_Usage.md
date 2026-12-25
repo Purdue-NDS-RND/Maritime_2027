@@ -5,6 +5,12 @@ ArduCopter software-in-the-loop (SITL). The Iris has a fixed downward-facing
 RGB camera. Its view points straight down in level flight and tilts with the
 airframe. The simulator runs independently of the boat and GCS.
 
+For a rendered survey with ArduCopter navigation, follow the
+[paired recording instructions](../simulation/docs/USING_THE_SIM.md#paired-survey-validation).
+The two-strip flight records RGB tag corners and local MAVLink messages. The
+older live raycast exercise uses camera timestamps and simulator poses to
+generate pixels. Neither path establishes floating-buoy detector accuracy.
+
 ## Quick start
 
 **Run both commands to see the simulation.** `make drone-run` starts it in the

@@ -1,17 +1,72 @@
 # Drone sensing and perception
 
-Implemented on `feature/cv-raycast`: a source-independent pixel/state -> ENU observation
+The portable core implements a source-independent pixel/state -> ENU observation
 -> correlated uncertainty -> physical-instance tracking -> WGS84 JSON pipeline, with
 seeded synthetic survey generation, withheld evaluation and deterministic recording/replay.
 The default tracker is static/random-walk. No constant-velocity or moving-object claim
 is made. The supplied hardware bag demonstrates camera/FCU topic flow on the user's
 Jetson/ROS host. Trained detection, full raw-source normalization, Docker deployment,
 sustained onboard performance and physical accuracy remain unvalidated. The IMU recorder feeds the processing/replay
-boundary when paired with verified same-time navigation. Existing GCS import and boat
-behavior are unchanged.
+boundary when paired with verified same-time navigation. The GCS treats every v1
+report as review-only. The boat still accepts independently supplied routes.
 
 Read [LLM.md](LLM.md), [TASKS.md](TASKS.md) and [AGENTS.md](AGENTS.md) for context/scope.
 The deployed sensor direction remains fixed Arducam IMX519 + ordinary GNSS, without RTK.
+
+## Survey integrity and optional distance fit
+
+Read [the paired results](../REVISIONS.md#v2-validation) before selecting a
+profile. The Iris command now adds `final_map` to `evaluation.json`. Check
+`unique/targets`, splits, mixed IDs, false tracks, switches and capacity before
+interpreting position percentiles. `missing` has no surviving association.
+`not_unique` includes it and all other targets without a single clean confirmed
+track. A confirmed track can be stale. Keep the report history, source images
+and per-frame observation ledger for conflict review.
+
+For nonsynthetic measurements, supply a verified `delivered_image` object in the
+session config with `calibration_id`, `source_image_size`, `input_image_size`,
+`image_domain` and `source_from_input` matching capture metadata. Use the affine
+transform from detector input back to calibrated pixels. Verify the actual
+rectification, crop, mode, focus and exposure time independently. A matching
+declaration alone cannot prove those facts. Require the ENU vertical pose
+variance and a horizontal plane with explicit `up_m`, `model_id` and nonzero
+`shared_sigma_m`. Unknown height, zero uncertainty and unverified delivery
+reject the frame. Include the calibrated body-to-camera offset once. The
+physical IMX519 calibration file is unchanged. A bounding-box centre is
+ineligible as a water centre without separate validation.
+
+Association conflicts and capacity warnings persist for the survey. Optional
+positive tracking settings `tentative_ttl_s`, `max_frame_gap_s` and
+`duplicate_review_m` control unsupported tentative retirement, gap warnings
+and close-pair review. Zero disables each option. The [simulation profile](perception_synthetic/profile.py)
+uses 3 s, 0.45 s and 0.55 m. It preserves confirmed and disputed IDs and
+exempts co-visible pairs from the proximity heuristic. Inspect diagnostics
+before revisiting gaps. Nothing automatically merges tracks or supplies a
+missing object.
+
+After [generating the matrix](../simulation/docs/USING_THE_SIM.md#paired-survey-validation),
+reproduce the optional fit from the repository root with a fresh output path.
+
+```bash
+D=simulation/logs/v2/replays/001/raw
+uv run --no-project --python .venv/bin/python python -c \
+  'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["specification"]))' \
+  "$D/fit.json" > "$D/example-spec.json"
+uv run --no-project --python .venv/bin/python python -m maritime_perception.adjustment \
+  --report "$D/report.json" --spec "$D/example-spec.json" --output "$D/review.json"
+```
+
+Use a named `source`, matching `survey_id` and `revision`, and explicit
+`distances` entries with two track `ids`, `confirmed: true`, `distance_m`,
+`sigma_m` (one standard deviation, zero for exact) and `reference` set to
+`centres` or `anchors`. For anchors also supply `centre_motion_sigma_m` for
+the spacing difference. Optional `references` each require a confirmed track
+`id`, `confirmed: true`, independent `source`, local `en_m` and positive
+`sigma_m`. The joint fit uses the independent blocks and common factors.
+Relative distances cannot identify translation, orientation or reflection.
+Inconsistent inputs retain the raw positions and record conflicts. Check
+`matches`, `points` and independent withheld measurements before selecting a
+map. The fit has no validated posterior covariance or field authority.
 
 ## Setup and deterministic demonstrations
 

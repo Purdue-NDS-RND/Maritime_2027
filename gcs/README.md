@@ -801,6 +801,30 @@ retained in the map and reviewed-course save. The boat buffer remains an explici
 operator setting. Synthetic reports are available for offline planning and
 cannot be uploaded or started.
 
-Stale, tentative and ambiguous tracks remain visible for review. Import
-preserves these flags. For nonsynthetic reports, the GCS has no automatic
-age or association cutoff for execution. Field eligibility remains open.
+**All v1 reports are review-only**, including recorded or hardware reports.
+Check the oldest observation across the entire survey and expand **Drone report
+evidence** for per-track UTC times, age at report time, estimate and association
+status. Predicted or stale estimates retain the last actual observation time.
+Inspect unresolved conflicts, retired candidates, gaps and capacity warnings
+before assigning course roles. Revisit the source frames where needed.
+
+Import a [distance fit](../drone/README.md#survey-integrity-and-optional-distance-fit)
+as JSON to compare ENU positions. The raw map opens first. **Use adjusted
+positions** replaces matching track centres after a successful fit. **Use raw
+positions** restores them. Both actions keep labels and invalidate the old
+route. Save a reviewed course to retain edits, the source report, both sets
+of coordinates and the fit audit. A labeled-map reimport also recovers the
+original observations. The backend checks ENU against WGS84, timestamps,
+covariance components, ellipses, IDs, source consistency and evidence digest.
+The digest detects inconsistencies. It cannot authenticate an independently
+retyped set of manual points.
+
+Approval, Upload and Start each check the immutable evidence. With a draft,
+the check uses current UTC plus travel time to the end of the closest leg
+(latest on ties), at commanded speed. Delays after Upload thus count again at
+Start. `GCS_SURVEY_MAX_AGE_S=120` and `GCS_SURVEY_CLEARANCE_M=1.5` are positive
+simulation assumptions. Clearance includes the reported major semi-axis in
+addition to the configured centreline margin. These diagnostics do not model
+current, acceleration, contact or full-hull motion. Neither limit grants
+qualification. The isolated test harness is confined to the simulator.
+Normal manual routes, Stop, takeover and mission readback remain available.

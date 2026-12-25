@@ -7,6 +7,13 @@ Jetson/ROS camera/FCU bag is verified recording evidence. Full raw-source normal
 Docker deployment, sustained performance and physical accuracy remain open.
 [README.md](README.md) contains exact setup/demo/test commands.
 
+The [v2 simulation work](../REVISIONS.md#v2-validation) adds final-track
+scoring, a rendered ground-tag replay, delivery checks, conflict retention,
+optional ENU distance adjustment and GCS review-only enforcement. The replay
+profile uses assumed calibration flights. Keep it out of hardware processing.
+Use the [current guide](README.md#survey-integrity-and-optional-distance-fit)
+for input and evidence requirements.
+
 ## Read this first
 
 Read root `AGENTS.md`, this file, and [TASKS.md](TASKS.md) before sensing/perception work.

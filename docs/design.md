@@ -5,6 +5,13 @@ Status: working design, with Milestone 1 simulator acceptance completed. See
 measured acceptance limits. Choices marked provisional and open questions
 must not be treated as settled requirements.
 
+The [survey validation](../REVISIONS.md#v2-validation) uses separate Iris and
+boat simulations connected by a recorded measurement session, v1 survey report
+and reviewed course file. The GCS can examine raw and distance-adjusted points.
+All v1 drone inputs are ineligible for field execution. Only the private SITL
+harness accepts its exact mounted synthetic fixture. No simulator service or
+survey processor is needed for a manually supplied boat mission.
+
 ## Goals and scope
 
 Develop reliable navigation in this order: gate passage, slalom, then the Evade

@@ -242,3 +242,114 @@ Historical measured-profile acceptance used explicit tuning and telemetry; see
 [milestone reproduction](../../docs/milestone1.md#implementation-and-reproduction).
 Radio setup is in the [GCS guide](../../gcs/README.md#live-map-telemetry);
 physical radio operation remains unverified.
+
+## Paired survey validation
+
+Run from the repository root on a simulator host with Docker Compose, uv,
+Node and the [normal image prerequisites](../../docs/SAM_Drone_Sim_Usage.md).
+Use a fresh output directory. Keep the raw evidence under ignored
+`simulation/logs/`. The [v2 results](../../REVISIONS.md#v2-validation)
+used the existing local images. To build missing images use
+`make -C simulation build`, `make -C simulation drone-build`,
+`make -C boat build` and `make -C gcs build`. Check out the desired revision
+before preparing the environments. The baseline below requires its Git object.
+
+```bash
+set -e
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r drone/requirements-test.txt -e ./drone \
+  -r gcs/requirements.txt -r gcs/requirements-test.txt
+export OPENBLAS_NUM_THREADS=1 PYTHONPATH=.
+survey_python() { uv run --no-project --python .venv/bin/python python "$@"; }
+(cd gcs/frontend && npm ci && npm test && npm run build)
+make -C boat validate test
+make -C simulation validate drone-validate
+docker compose -f gcs/container/compose.yaml config --quiet
+survey_python -m pytest drone/tests -q
+survey_python -m pytest gcs/tests -q
+PYTHONPATH=boat:gcs/tests:. survey_python -m pytest simulation/tests \
+  --ignore=simulation/tests/test_contact_recording.py -q
+docker run --rm --network none -v "$PWD/simulation/tests:/tests:ro" \
+  --entrypoint python3 maritime-sim:latest -m unittest discover -s /tests -p test_contact_recording.py
+L=simulation/logs/v2
+mkdir -p "$L"
+BASE=$(mktemp -d)
+git archive a62a2174369c82455c081b2e0e46e95e30b05648 | tar -x -C "$BASE"
+```
+
+Use the dedicated Iris simulator only. The following flight commands arm
+ArduCopter SITL, fly two strips at a commanded 4.5 m and request LAND.
+Wait for the disarm message. The container uses its own Gazebo Python
+bindings. Keep the PNGs, tag records, calibration info and SITL navigation
+together. Use an existing recording instead by setting `REC` and skipping
+the flight block.
+
+```bash
+SOFTWARE_RENDERING=1 make -C simulation drone-run
+make -C simulation drone-camera
+(
+  cd simulation
+  docker compose -f drone/compose.yaml exec -T drone gz topic -e \
+    -t /iris/down_camera/camera_info -n 1 > logs/v2/caminfo
+  cp drone/survey_strips.py logs/drone-sitl/flight.py
+  docker compose -f drone/compose.yaml exec -T drone python3 /sim/flight.py > logs/v2/flight.log
+)
+REC=simulation/logs/drone-sitl/$(cat simulation/logs/drone-sitl/latest-run.txt)
+make -C simulation drone-down
+```
+
+Compare the full RGB dimensions, camera info, zero distortion, SDF extrinsics
+and pixel domain before replay. Flight timing, tag visibility and SITL sensor
+noise can differ on another run. For the manual comparison replace the seven
+picks in `survey_reference.py` with visual picks from the same two saved frames
+of your recording and update the image stamps. The checked-in coordinates
+are specific to `20261225T175025Z-lABzjZ`. Omit `--recording "$REC"` for
+generated pixels only and exclude the two rendered rows from the boat list.
+
+```bash
+survey_python simulation/scripts/survey_matrix.py "$L/replays" --baseline "$BASE" \
+  --recording "$REC" --workers 3
+survey_python simulation/scripts/survey_reference.py "$REC" "$L/replays/rendered/session" > "$L/pixels.json"
+survey_python simulation/scripts/survey_compare.py "$L" --plan all ideal > "$L/compare.log"
+JOBS=3 simulation/scripts/survey_series.sh "$L" > "$L/series.log"
+survey_python simulation/scripts/survey_results.py "$L"
+```
+
+The matrix runs the archived and current Python processing cores in separate
+worker pools. Inspect each `performance.json` for its module path. The
+operator card fixtures contain starts, finishes, assignments and settings.
+The planner derives waypoints. The simulated gate sheet and manual prop
+measurements are in `survey_compare.py`. Ideal controls use a separate map.
+Only the mounted SITL test entrypoint accepts the exact read-only synthetic
+fixture in the private simulation stack. Do not mount it in a field service.
+
+The series file specifies port, layout, map, task and water preset. Default
+`JOBS=1` is safer on loaded machines. Use only free loopback ports. Inspect
+`series.log`, per-port logs and each `motion/*/report.json` even after a normal
+batch exit. Existing output directories are skipped, including failures.
+Pass an alternate five-column file as the second argument for a subset.
+The runner waits for fresh navigation. For Channel on the fixed and held-out
+layouts it moves the disarmed boat to the card start in simulation and waits
+for the estimate to follow. Only seed 45 Gate and Channel use a live start in
+the primary series. Boat control, upload verification and independent physics
+checks remain active. The final, disarmed collision probe checks contact
+recording outside the scored interval.
+
+The secondary live-start run below keeps the initial harsh-water refusal.
+Rerun the last aggregation command after any additional motion trials.
+
+```bash
+survey_python simulation/scripts/survey_runner.py execute --parallel-isolated \
+  --streamrate 10 --port 18227 --scenario "$L/seed93/scenario.json" \
+  --case "$L/seed93/013-adjusted-gate" --output "$L/motion/seed93-013-adjusted-gate-live" \
+  --water harsh --synthetic-fixture
+survey_python simulation/scripts/survey_results.py "$L"
+```
+
+Inspect `replays/<case>/{session,faults.json,scores.json}`, the baseline and
+raw report, decision, observation and performance files, and `raw/fit.json`.
+Each layout holds the reviewed survey and planned generation for each card.
+Each motion directory holds source and image identities, operation results,
+vehicle observations and, when available, contact proof, physics evidence
+and independent evaluation. Keep these large artifacts local. The aggregated
+tables are `paired.csv` and `motion.csv`.
