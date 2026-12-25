@@ -7,18 +7,46 @@ Baseline [feature/cv-raycast at fcd8782](https://github.com/Purdue-NDS-RND/Marit
 
 **Revise the pipeline. Keep the ray–plane intersection and the vehicle architecture.** The most consequential failure in these tests is a plausible map that no longer represents the course. With 20 cm of unreported height bias, the scripted survey still scored 23/23 visible targets and 195/195 projected observations. Only **10 of 23** targets had one uncontaminated, confirmed track at the end. With a uniform 50 cm east error, all 23 identities survived and every final nominal 95% ellipse missed its target. Both faults were deliberately injected. Neither is an estimate of actual GNSS or flight performance.
 
-The first integrated competition deliverable should be **one independently measured gate, surveyed by the actual camera, reviewed in the GCS and traversed with verified whole-hull clearance**. Start with manual pixels. Run the detector on the same frames afterwards. This separates sensor and navigation problems from learning problems while there is still time to change hardware.
+When field testing becomes available, the first integrated competition deliverable should be **one independently measured gate, surveyed by the actual camera, reviewed in the GCS and traversed with verified whole-hull clearance**. Start with manual pixels. Run the detector on the same frames afterwards. This separates sensor and navigation problems from learning problems using the current equipment.
 
 | Priority | Decision now | Evidence that would change it |
 | --- | --- | --- |
 | P0 | Keep every v1 aerial report review-only for field use. Add a backend decision at approval, Upload and Start. | A versioned qualification record tied to the exact map, vehicle, conditions and route passes the tests below. |
 | P0 | Measure exposure time, camera pose relative to water and boat-relative GNSS error together. | Held-out measurements show which term consumes the clearance allowance. |
 | P0 | Score final identity, age at passage and full-hull passage alongside pixel error. | Keep both scores even after a successful hardware trial. |
-| P1 | Use near-vertical views, multiple passes and a validated buoy reference. Retain ordinary GNSS, the fixed IMX519 and Orin Nano initially. | If rotation or height residuals still exceed budget, test a triggered global shutter or water radar, one change at a time. |
-| P1 | Preserve independent boat missions and explicit operator review. | If delayed boat-relative error exceeds the available gap, test local gate sensing in shadow mode before making camera-free passage a race assumption. |
+| P1 | Use near-vertical views, multiple passes and a validated buoy reference. Retain ordinary GNSS, the fixed IMX519 and Orin Nano initially. | If rotation or height residuals still exceed budget, document the shortfall for a later hardware decision. |
+| P1 | Preserve independent boat missions and explicit operator review. | If delayed boat-relative error exceeds the available gap, withhold camera-free approval and review the remaining options. |
 | Defer | No full SLAM system, dense water mesh, new tracking framework, RTK dependency or automatic replanning for this milestone. | Reopen only against a measured failure that a simpler change cannot resolve. |
 
-[Evidence](#what-the-replay-actually-measures) · [Competition](#competition-constraints) · [Design](#proposed-data-flow) · [Error budget](#work-backwards-from-the-hull) · [Hardware](#hardware-decisions) · [Release plan](#release-plan) · [Reproduction](#reproduce-the-review)
+[Software priorities](#four-month-software-priorities) · [Evidence](#what-the-replay-actually-measures) · [Competition](#competition-constraints) · [Design](#proposed-data-flow) · [Error budget](#work-backwards-from-the-hull) · [Hardware](#hardware-decisions) · [Release plan](#release-plan) · [Reproduction](#reproduce-the-review)
+
+## Four-month software priorities
+
+**Start with the final map.** Keep the existing ray–plane projection, tracker, camera calibration file and vehicle interfaces. Improve the raw survey first, then fit the organizers' relative distances in a separate map. The P0/P1 table above describes team-wide readiness. The order below ranks the work by expected impact and effort for the sensing team. The dates are estimates. Begin with portable replay and existing recordings while competition testing is unavailable.
+
+| Order and timing | Smallest useful change | Link to the readiness priorities | How to tell it helped |
+| --- | --- | --- | --- |
+| 1 · Week 1 | **Score the final map.** Adapt the [reproduction script](#reproduce-the-review) into a repeatable comparison. Count missing, split, merged, false and uniquely confirmed objects. Report position error and error in distances between matched pairs. | P0 · Final identity and passage evidence | Reproduce the 1 px baseline and the +20 cm height case. The latter must show 195 projections but only 10 unique confirmed targets. Keep the denominator visible when reporting errors. |
+| 2 · Weeks 2–4 | **Improve raw positions.** Check the height reference, compare manual water-centre pixels with box centres on identical images and replay 30° and 45° viewing limits. Estimate shared height and pose errors from independent measurements. | P0 · Pose relative to water. P1 · View direction and target reference. | Compare errors, detection losses, coverage and unique IDs on held-out data. Keep the current camera file if the delivered model, crop and resolution match. |
+| 3 · Weeks 5–6 | **Prevent duplicate and missing buoys.** Retain unresolved conflicts across frames, surface capacity refusals and review suspect tracks against source images. | P0 · Final identity | An empty frame cannot clear a conflict. Capacity exhaustion marks the survey incomplete. A close pair remains distinct in the repeated-color test. |
+| 4 · Weeks 7–9 | **Fit a second map.** Use confirmed matches and the organizers' distances to adjust relative positions. Keep the raw map and record every adjustment. | New team proposal · Extends the discussion of shared GPS error | Compare both maps on independent targets. Report distance errors, absolute position errors and changes in identity separately. Test a uniform GPS shift and a wrong match. |
+| 5 · In parallel with GCS | **Protect the handoff.** Check local and GPS coordinates, show the last observation time and unresolved status per object, and retain the original survey across edits and reloads. | P0 · Review and execution eligibility. P1 · Operator review and independent boat operation. | A 100 m coordinate disagreement is flagged. The oldest observation remains visible. Saving or editing cannot turn an unqualified survey into an eligible route. |
+
+Reserve the remaining six to eight weeks for integration, regression tests and available field work. Use the [release plan](#release-plan) for team-wide acceptance when facilities are available. The software milestones can be completed offline. Physical accuracy and passage still require independent measurements.
+
+### How to compare the two maps
+
+* **Raw survey.** Preserve the observations, camera poses, pixel choices, uncertainty and track IDs. Keep the original GPS coordinates and convert to metres in the fixed survey frame for fitting. Capture ray origins and directions for later comparison if practical. Separate evaluation truth from all processing inputs.
+* **Adjusted survey.** Start with a small group of unambiguous objects. Confirm which physical points the supplied distances refer to, the tolerance and the permitted movement of each buoy. If the distances describe anchors, account for tether motion before applying them to floating centres. Use only reliable pairs. Give more influence to measurements with smaller justified uncertainty. Keep the fit close to the raw positions, preserving shared GPS uncertainty. Record the distance source, matched IDs, residuals, point movements and unresolved conflicts. Retain the raw positions if the constraints disagree or the correspondence is ambiguous.
+* **Check what the distances can determine.** Moving every point 50 cm east leaves every pairwise distance unchanged. Rotation and reflection also preserve distances. Use independently known landmarks or a verified position and direction to constrain absolute placement. With only relative distances, preserve the raw map's placement as an estimate and disclose its uncertainty. A sparse set of distances may leave some positions underdetermined.
+* **Evaluate independently.** A better fit to the distances used for adjustment is expected. Test against withheld distances and independently measured positions when available. Check whether the adjusted map improves the boat-relative clearance estimate at expected passage time. Keep tentative matches visible for review. Do not use the fit to invent missed objects.
+
+### Keep the scope small
+
+* **Timing.** Slower flight reduces the distance travelled during a timestamp error. Rotation can still move a ray substantially. Retain the existing clock and pose checks. Exclude fast turns initially. Replay a continuous trajectory at the planned speed with ±20 and ±50 ms pose shifts. If sensitivity stays within the agreed allowance, defer per-row timing changes. A sensitivity test alone cannot establish actual exposure time.
+* **Hardware and calibration.** Use the current camera, GNSS and computer. Verify the delivered image model against the selected file. Treat the hardware comparisons below as options for a measured shortfall, outside this schedule.
+* **Triangulation.** Defer a new multi-view estimator. If height errors still split tracks, compare the existing method with the closest points on rays from different views of the same physical feature. Score the raw estimates before fitting course distances. Shared GPS translation remains unresolved in either method.
+* **Testing.** Use scripted cases for regression and recordings for measurement checks. Keep the original survey review-only until field eligibility is established. A manually supplied boat route remains independently testable.
 
 ## What the replay actually measures
 
@@ -237,7 +265,7 @@ Estimate flight cost as area divided by usable lane spacing and speed, plus turn
 
 ## Hardware decisions
 
-**Spend first on measurement.** Build a rigid, indexed mount with repeatable focus, strain relief, a splash-protected optical window and visible witness marks. Obtain a measured calibration board, timing LED and photodiode, independent surveyed targets, a logging method for voltage/current and adequate storage. Borrow before buying where useful and record fair market value. The table gives a decision sequence, not quotes or certified compatibility.
+**Options outside the four-month software plan.** Use existing equipment for the current work. If measurements later justify a hardware trial, start with the measurement setup. For a future trial, consider a rigid, indexed mount with repeatable focus, strain relief, a splash-protected optical window and visible witness marks. Possible equipment includes a measured calibration board, timing LED and photodiode, independent surveyed targets, a logging method for voltage/current and adequate storage. Borrow before buying where useful and record fair market value. The table gives a decision sequence, not quotes or certified compatibility.
 
 | Candidate | When it earns a trial | Integration check and rejection criterion |
 | --- | --- | --- |
@@ -272,14 +300,14 @@ Add a finish constraint that the stern clears the exit plane and stays clear thr
 
 ### Stages and owners by function
 
-Dates are proposed planning targets. Retain logged failures and freeze each evaluation set before tuning. Use authorized test facilities and weather-appropriate trials. A missed trial leaves the associated capability unqualified.
+The [software priorities](#four-month-software-priorities) govern near-term sensing work. The following team-wide milestones depend on facility access. Dates are planning targets. Retain logged failures and freeze each evaluation set before tuning. Use authorized test facilities and weather-appropriate trials. A missed trial leaves the associated capability unqualified.
 
 | Target | Work package | Exit evidence |
 | --- | --- | --- |
 | Early January · boat/GCS + sensing, SP-01–07 | Measure hull, reference point, actual gate and fenders. Verify rules and inventory. Agree required clearance, reserve, approach speed and age. Add final-track and GCS rejection regression cases. | Signed-off numeric allowance by mission, measured baseline geometry and a reproducible failing case for each P0 issue. |
 | January · camera + navigation, SP-04–06, 09, 41–42 | Joint bench capture, independent timing and cold-start tests, verified normalized state, measured mount and water reference. Repeat after reassembly. | Reconstruct every used frame, bound residual timing at the selected speed, reject gaps and resets, and pass held-out manual targets on multiple headings. |
 | February · sensing + simulation, SP-11–17, 44 | Compare manual reference, box, keypoint or mask. Replay bias, tilt, time shifts, burst losses, drift and ambiguous groups on fixed, seed 45 and held-out layouts. Train only on development sessions. | Complete critical objects, no unresolved split or merge, calibrated residual bounds and an operator-visible coverage map. Record worst conditions and failures alongside averages. |
-| February to early March · integration | Rehearse one surveyed gate end to end, then Slalom and Channel. Compare controller against independent position and task evidence. Repeat at realistic delay and load. | Approved camera-free envelope or a documented no-go. Choose local sensing only if the separate shadow comparison closes the measured gap in time. |
+| February to early March · integration | Rehearse one surveyed gate end to end, then Slalom and Channel. Compare controller against independent position and task evidence. Repeat at realistic delay and load. | Approved camera-free envelope or a documented no-go. Document any remaining gap for a separate decision. |
 | March · operations | Freeze rig, firmware, model, transforms, thresholds and configuration. Repeat with second operators, interrupted upload, warm restart, sun changes, delayed start and independent takeover. | Reproducible run package, measured time budget, failure drills, budget ledger and report evidence ready before April 2. |
 | April · competition crew | Recheck bulletins and inspection, relay range, calibration witness marks, clock health, free storage and on-site GNSS baseline. | Use only a qualified profile inside its verified conditions. Revalidate after any permitted change. |
 
