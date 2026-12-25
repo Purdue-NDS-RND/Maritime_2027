@@ -30,7 +30,16 @@ def load_course(content, format='json'):
     raw = json.loads(content) if format == 'json' else None
     if not isinstance(raw, dict) or raw.get('format') != FORMAT:
         object_map = import_points(content, format)
-        return {'map': object_map, 'original_map': deepcopy(object_map), 'hints': {}, 'assignments': {}}
+        original = deepcopy(object_map)
+        # A labeled-map export contains edits and its embedded source report.
+        # Recover the observations when loading it outside a reviewed course.
+        if 'track_report' in object_map and isinstance(raw, dict) and 'buoys' in raw:
+            from .track_reports import track_report_map
+            original = track_report_map(object_map['track_report'])
+            original['imported_at'] = object_map['imported_at']
+            if 'distance_fit' in object_map:
+                original['distance_fit'] = deepcopy(object_map['distance_fit'])
+        return {'map': object_map, 'original_map': original, 'hints': {}, 'assignments': {}}
     if raw.get('version') != 1 or raw.get('profile') != identity():
         raise ValueError('Unsupported course file or profile version')
     object_map = point_map(raw['cleaned_map'])

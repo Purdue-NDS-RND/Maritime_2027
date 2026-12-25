@@ -167,5 +167,11 @@ class TrackReportImportTests(unittest.TestCase):
         self.assertEqual(saved.json()["map"]["distance_fit"],fit)
         course=self.client.get("/api/course/file").json()
         self.assertEqual(self.submit(course).json()["original_map"]["distance_fit"],fit)
+        labeled=self.submit(course["cleaned_map"]).json()
+        self.assertEqual(labeled["original_map"]["buoys"],state["original_map"]["buoys"])
+        self.assertEqual(labeled["map"]["buoys"],edited["buoys"])
+        restored=self.submit(self.client.get("/api/course/file").json()).json()
+        self.assertEqual(restored["map"]["distance_fit"],fit)
+        self.assertEqual(restored["original_map"]["track_report"],self.report)
         fit["points"][0]["displacement_en_m"]=[0,1]
         self.assertEqual(self.submit(fit).status_code,422)
