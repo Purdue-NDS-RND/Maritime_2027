@@ -19,6 +19,8 @@ SIMULATION = Path(__file__).resolve().parents[2]/"simulation"
 def test_all_iris_ground_targets_round_trip_through_pipeline(tmp_path):
     summary = run(SIMULATION, tmp_path)
     assert summary["observed_targets"] == summary["known_targets"] == 23
+    assert summary["final_map"]["unique"] == summary["final_map"]["final_m"]["n"] == 23
+    assert summary["final_map"]["pair_error_m"]["n"] == 253
     assert summary["accepted_observations"] == summary["injected_detections"] > 23
     assert summary["horizontal_error_m"]["max"] < 1e-6
     assert not summary["replay_errors"]

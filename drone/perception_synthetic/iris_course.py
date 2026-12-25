@@ -10,6 +10,8 @@ import numpy as np
 from pyproj import Geod
 from scipy.spatial.transform import Rotation
 
+from .map_score import evaluate
+
 from maritime_perception.contracts import VehicleState
 from maritime_perception.geodesy import GeodeticConverter
 from maritime_perception.replay import line, replay_session, write_json
@@ -183,7 +185,10 @@ def score(result, output, origin, targets, association):
             writer.writerow([observation["frame_id"], observation["detection_id"], marker_id, truth["name"],
                              truth["latitude_deg"], truth["longitude_deg"], estimate["latitude_deg"],
                              estimate["longitude_deg"], distance])
-    return dict(known_targets=len(known), observed_targets=len(seen), missing_marker_ids=sorted(known.keys()-seen),
+    with (result/"reports.jsonl").open() as reports, (result/"observations.jsonl").open() as observations:
+        final_map = evaluate({k: t["enu"][:2] for k, t in known.items()}, association,
+                             list(map(json.loads, reports)), list(map(json.loads, observations)))
+    return dict(final_map=final_map, known_targets=len(known), observed_targets=len(seen), missing_marker_ids=sorted(known.keys()-seen),
                 injected_detections=len(association), accepted_observations=len(errors),
                 horizontal_error_m=dict(median=float(np.median(errors)) if errors else None,
                                         p95=float(np.quantile(errors, .95)) if errors else None,
