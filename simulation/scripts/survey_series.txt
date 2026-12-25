@@ -16,3 +16,9 @@
 18218 seed45 004-adjusted slalom calm
 18219 built-in 001-raw channel normal
 18220 built-in 001-adjusted channel normal
+18221 seed72 010-raw slalom calm
+18222 seed93 014-raw slalom calm
+18223 seed72 010-adjusted channel calm
+18224 seed93 014-adjusted channel calm
+18225 seed72 010-baseline channel calm
+18226 seed72 010-raw channel calm

@@ -136,6 +136,8 @@ def execute(args):
         def latest(truth):
             with truth.open('rb') as stream:
                 stream.seek(max(0,truth.stat().st_size-131072));return json.loads(stream.read().split(b'\n')[-2])
+        planning = 'not_attempted'
+        valid = False
         try:
             started.append(names[0])
             command('docker','run','-d','--network','bridge','--name',names[0],'-p',f'127.0.0.1:{args.port}:8082','--user',f'{os.getuid()}:{os.getgid()}',
@@ -192,7 +194,9 @@ def execute(args):
             generated=api('generate','POST');write(output/'generation.json',generated)
             if not generated['success']:
                 write(output/'report.json',{'planning':'rejected','actual_motion':'not_executed','diagnostics':generated['diagnostics']});return
+            planning = 'generated'
             validation=api('validate','POST')
+            valid = validation['valid']
             if not validation['valid']:raise ValueError('Generated route validation rejected: '+str(validation))
             approval=api('approve','POST');write(output/'approval.json',approval)
             operation('upload')
@@ -348,7 +352,8 @@ print(json.dumps(result))
             write(output/'report.json',{'planning':'generated','planned_route_valid':generated['validation']['valid'],'actual_motion':'interrupted' if (args.interrupt_after_s or args.return_after_s or args.return_inside_channel) else result['outcome'],'return_motion':return_result['outcome'] if return_draft else 'not_executed','interruption_check':'passed' if (args.interrupt_after_s or args.return_after_s or args.return_inside_channel) else None,'vehicle_state':status.get('state')})
         except Exception as error:
             write(output/'runtime-failure.json',{'reason':str(error)})
-            write(output/'report.json',{'planning':'generated','planned_route_valid':True,'actual_motion':'operation_rejected' if 'rejected' in str(error) else 'inconclusive','reason':str(error)})
+            refused = 'rejected' in str(error) or str(error).startswith(('upload 4','start 4','approve 4'))
+            write(output/'report.json',{'planning':planning,'planned_route_valid':valid,'actual_motion':'operation_rejected' if refused else 'inconclusive','reason':str(error)})
             raise
         finally:
             # Stop/disarm through the boat even if GCS has been deliberately removed.
