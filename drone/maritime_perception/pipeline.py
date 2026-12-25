@@ -139,7 +139,10 @@ class PerceptionPipeline:
         except (Unavailable, KeyError, TypeError, ValueError) as exc:
             diagnostics.append({"status": "rejected", "reason": str(exc), "kind": "frame", "frame_id": frame["id"]})
         decisions = self.tracker.step(stamp_ns, observations)
+        if any(d["status"] == "rejected" and d.get("kind") != "projection" for d in diagnostics):
+            self.tracker.issues.add("unavailable_measurements")
         diagnostics.extend(decisions)
+        diagnostics.extend(self.tracker.survey_diagnostics())
         self.revision += 1
         report = self.encoder.encode(self.tracker, stamp_ns, published_ns, self.revision, diagnostics)
         ledger = [{"detection_id": observation.detection_id, "frame_id": observation.frame_id,

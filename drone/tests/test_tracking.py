@@ -76,3 +76,26 @@ def test_static_prediction_increases_covariance_and_preserves_mean(settings):
     tracking.step(2_000_000_000, [])
     np.testing.assert_allclose(tracking.tracks[0].mean, [2, 3])
     np.testing.assert_allclose(tracking.tracks[0].covariance-old, np.eye(2)*.2)
+
+
+def test_conflicts_capacity_and_gaps_survive_empty_frames(settings):
+    settings["tracking"].update(maximum_tracks=2, tentative_ttl_s=.5, max_frame_gap_s=.6)
+    t = tracker(settings)
+    t.step(0, [observation([0, 0], 0, sigma=.3), observation([.2, 0], 0, sigma=.3)])
+    t.step(1, [observation([.1, 0], 1, sigma=.3), observation([8, 0], 1)])
+    t.step(2_000_000_000, [])
+    assert all(k.ambiguous for k in t.tracks)
+    assert t.issues == {"frame_gap", "association_conflict", "capacity_exhausted"}
+
+
+def test_retire_only_unconfirmed_and_distinguish_covisibility(settings):
+    settings["tracking"].update(duplicate_review_m=.6, tentative_ttl_s=1.)
+    t = tracker(settings)
+    for i in range(2):
+        t.step(i, [observation([0, 0], i), observation([.5, 0], i)])
+    assert not t.survey_diagnostics()
+    t.step(2, [observation([.25, 0], 2)])
+    assert len(t.survey_diagnostics()) == 2
+    t.step(2_000_000_000, [])
+    assert [k.track_id for k in t.tracks] == ["object_0001", "object_0002"]
+    assert t.issues == {"unsupported_tentative_retired"}

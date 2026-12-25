@@ -1,5 +1,6 @@
 """Static/random-walk tracks with explicit correlated-error sensitivities."""
 from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
 from scipy.linalg import solve
@@ -31,7 +32,7 @@ class Track:
             raise Unavailable("out_of_sequence_prediction")
         self.independent_cov += np.eye(2)*spectral_density*(stamp_ns-self.state_ns)*1e-9
         self.state_ns = stamp_ns
-        self.ambiguous = False
+        # Prediction cannot resolve conflicting observations.
 
     def update(self, observation):
         diff = difference_factors(self.factors, observation.factors)
@@ -117,14 +118,48 @@ class ObjectTracker:
         self.associator = ObjectAssociator(settings["gate_probability"], settings["ambiguity_cost_margin"])
         self.tracks = []
         self.next_id = 1
+        self.last_frame = None
+        self.issues = set()
+        self.coobserved = set()
+        self.ttl, self.gap, self.review = (
+            finite_nonnegative(settings.get(key, 0), key)
+            for key in ("tentative_ttl_s", "max_frame_gap_s", "duplicate_review_m")
+        )
+
+    def survey_diagnostics(self):
+        # Only ever propose review. Co-visibility is evidence for distinct
+        # landmarks, separation alone is not evidence of a missing object.
+        reasons = sorted(self.issues)
+        if self.review:
+            for a, b in combinations(self.tracks, 2):
+                if (a.track_id, b.track_id) in self.coobserved or a.class_id != b.class_id:
+                    continue
+                if np.linalg.norm(a.mean-b.mean) < self.review:
+                    reasons.append(f"duplicate_candidate {a.track_id} {b.track_id}")
+        return [dict(kind="survey", status="ambiguous", reason=r) for r in reasons]
 
     def step(self, stamp_ns, observations):
+        if self.last_frame is not None:
+            if stamp_ns < self.last_frame:
+                raise Unavailable("out_of_sequence_prediction")
+            if self.gap and (stamp_ns-self.last_frame)*1e-9 > self.gap:
+                self.issues.add("frame_gap")
+        self.last_frame = stamp_ns
+        if self.ttl:
+            remaining = [t for t in self.tracks if t.count >= self.confirm_hits or
+                         t.ambiguous or (stamp_ns-t.last_ns)*1e-9 <= self.ttl]
+            if len(remaining) < len(self.tracks):
+                self.issues.add("unsupported_tentative_retired")
+                self.tracks = remaining
+                live = {t.track_id for t in remaining}
+                self.coobserved = {(i, j) for i, j in self.coobserved if i in live and j in live}
         for track in self.tracks:
             track.predict(stamp_ns, self.process_noise)
         matches, unmatched, ambiguous_tracks, ambiguous_obs = self.associator.assign(self.tracks, observations)
         decisions = []
         for i in ambiguous_tracks:
             self.tracks[i].ambiguous = True
+            self.issues.add("association_conflict")
         for j in sorted(ambiguous_obs):
             decisions.append({"detection_id": observations[j].detection_id, "status": "ambiguous", "reason": "overlapping_association_hypotheses"})
         for i, j in matches:
@@ -133,6 +168,7 @@ class ObjectTracker:
         for j in sorted(unmatched, key=lambda j: (observations[j].class_id, *observations[j].mean)):
             observation = observations[j]
             if len(self.tracks) >= self.max_tracks:
+                self.issues.add("capacity_exhausted")
                 decisions.append({"detection_id": observation.detection_id, "status": "rejected", "reason": "track_capacity"})
                 continue
             track_id = f"object_{self.next_id:04d}"
@@ -140,4 +176,7 @@ class ObjectTracker:
             self.tracks.append(Track(track_id, observation.class_id, observation.mean.copy(), observation.independent_cov.copy(),
                                      {key: value.copy() for key, value in observation.factors.items()}, stamp_ns, stamp_ns, stamp_ns))
             decisions.append({"detection_id": observation.detection_id, "status": "initiated", "track_id": track_id})
+        if self.review:
+            visible = [t.track_id for t in self.tracks if t.last_ns == stamp_ns]
+            self.coobserved.update(combinations(visible, 2))
         return decisions

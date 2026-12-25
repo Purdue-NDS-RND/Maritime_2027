@@ -50,7 +50,11 @@ def test_evaluation_preserves_nanosecond_report_latency(tmp_path):
 
 def test_stationary_survey_and_process_independent_determinism(tmp_path):
     summary = run(load_scenario("stationary"), tmp_path/"demo")
-    assert summary["final_confirmed_track_count"] == 3
+    # Frame 35 contains two competing observations. Subsequent empty
+    # frames and local matches must not resolve a historical conflict.
+    final = json.loads((tmp_path/"demo/result/reports.jsonl").read_text().splitlines()[-1])
+    assert [t["id"] for t in final["tracks"] if t["association_status"] == "ambiguous"] == ["object_0001"]
+    assert summary["final_confirmed_track_count"] == 2
     assert summary["identity_switches"] == summary["mixed_identity_tracks"] == summary["fragmentations"] == 0
     assert .65 < summary["mean_bias_en_m"][0] < .75
     assert -.45 < summary["mean_bias_en_m"][1] < -.35
