@@ -1,7 +1,305 @@
 # Maritime 2027 | Raycasting and competition readiness
 
-**Design review · 25 December 2026 · Proposed changes only**  
-Baseline [feature/cv-raycast at fcd8782](https://github.com/Purdue-NDS-RND/Maritime_2027/tree/fcd878289d0ee8edcb04460f1d125923d4c4f6f3) · AIMM ICC · Drone, GCS, boat and simulation
+**Implementation and simulation validation · 25 December 2026**
+Branch `feature/cv-raycast-v2` · [Original design review at fcd8782](https://github.com/Purdue-NDS-RND/Maritime_2027/tree/fcd878289d0ee8edcb04460f1d125923d4c4f6f3)
+
+## V2 validation
+
+**Keep the evaluator, explicit measurement checks, persistent warnings and
+review-only GCS handoff.** Retain the calibrated simulation profile for
+experiments. Leave the distance fit optional and off by default. No field
+qualification follows from this work. All v1 aerial reports remain blocked
+at approval, Upload and Start.
+
+The starting remote head was `a62a2174369c82455c081b2e0e46e95e30b05648`.
+The older review differed only in this document. The clean archive reproduced
+its 1 px and +20 cm results exactly at the reported precision. The original
+import accepted a 100 m ENU disagreement and displayed the latest time despite
+20 stale, two predicted and one observed track, oldest 13.2 s. V2 rejects
+that disagreement and shows per-track age and the oldest observation.
+The integrated comparison is published at `c68e77c6e171bfa464ada907d3fe28a5ee1edf57`
+and the final implementation at `dca3686ffbe54b0341ffce08a111ef0037602845`.
+GitHub publication preserved each tested file tree. The corresponding local
+IDs in the evidence are `bd7114149bc94fd6f603b728273453e74a1441b7` and
+`8c0f0f7fcd794d2ca0e85e33f3ab417007e3388a`.
+The later changes guard recording, expose the same score on the standard Iris
+command, restore originals on labeled-map reload and improve tests and outcome
+reporting. The numerical core was unchanged. Individual motion directories
+record their exact working revision, file hashes, image IDs and local diff.
+
+[Reproduction commands](simulation/docs/USING_THE_SIM.md#paired-survey-validation)
+· [68 paired surveys and 612 card decisions](docs/survey-paired.csv)
+· [Execution and independent physics results](docs/survey-motion.csv)
+· [Scenario generator](simulation/scripts/survey_matrix.py)
+· [SITL run list](simulation/scripts/survey_series.txt)
+
+### What changed in the finished map
+
+Each cell gives **unique confirmed targets out of 23 and horizontal p95 in
+metres on those targets**. Compare coverage first. A small error on two
+survivors says little about an entire course.
+
+| Case | Archived baseline | Revised raw | Adjusted |
+|---|---:|---:|---:|
+| 000 fixed, 1 px | 23 · 0.0124 | 23 · 0.0156 | 23 · 0.0153 |
+| 001 fixed, +0.20 m | 10 · 0.1947 | 23 · 0.0195 | 23 · 0.0182 |
+| 004 layout 45, 1 px | 23 · 0.0131 | 23 · 0.0217 | 23 · 0.0230 |
+| 005 layout 45, +0.20 m | 2 · 0.0081 | 23 · 0.0256 | 23 · 0.0265 |
+| 009 held-out 72, +0.20 m | 11 · 0.1829 | 23 · 0.0242 | 23 · 0.0229 |
+| 013 held-out 93, +0.20 m | 5 · 0.2940 | 23 · 0.0189 | 23 · 0.0204 |
+| 025 fixed, +0.50 m east | 23 · 0.5113 | 23 · 0.5121 | 23 · 0.5129 |
+| 045 bounded motion, 0.25 m | 11 · 0.1902 | 14 · 0.2042 | 14 · 0.2042* |
+| Rendered Iris | 2 · 0.1273 | 19 · 0.2510 | 19 · 0.2488 |
+
+\* No fit applied. See `adjusted_fit` for each refusal. Scoring uses all
+physical IDs, even never-detected ones. Missing means no surviving assignment.
+Unique excludes mixed, split, clutter-contaminated and unconfirmed identities.
+Switches include retired assignments. The CSV separates projections from
+tracks and reports counts, signed EN bias, median, p95, maximum and denominators
+for detections, final points and pair errors. Opportunities include withheld
+detections before drops. Ellipse hits use only unique tracks. Adjusted hits
+retain the original covariance around the new mean. No posterior is qualified.
+
+![Projected coverage and unique final IDs versus height bias](docs/survey-height.svg)
+
+In 001 all three projected 195/195 detections with p95 0.326 m. The old
+tracker reached 32 tracks, refused 102 observations, split nine targets,
+missed four and switched IDs 13 times. Raw retained 23 with zero of these
+errors. Across four layouts and two noise seeds the +20 cm count rose from
+56/184 to 184/184. Clean recovery was 183/184 versus 184/184, with worse
+clean p95 in several runs. The broader prior allows shared pose errors to
+affect fusion even when the synthetic pose was exact. It also expands the
+median 95% semi-major axis in 000 from 0.013 to 0.672 m (23/23 each).
+In 001 hits changed from 5/10 to 23/23. In 025 they rose from 0/23 to 23/23
+despite the unchanged shift. This is no evidence of field calibration.
+
+The simulation-only prior estimates standard deviations from 128 separate
+mock calibration flights (seed 8123, assumed ENU scales 0.27/0.27/0.14 m
+and small-angle scales 0.006/0.006/0.009 rad). It is fixed across tests.
+No injected bias is supplied as a correction. The archived core retains
+the original zero pose model. Both use identical measurement streams and
+the original camera model. V2 adds the shared covariance, tentative expiry
+and review settings documented in the [drone guide](drone/README.md#survey-integrity-and-optional-distance-fit).
+Independent 0.12 m per-sample horizontal jitter still destroyed the map
+(0/23 to 1/23). A shared prior cannot explain independent jitter. A 6 px
+reference bias still lost four unique targets. At 0.60 m bounded motion only
+10/23 survived. Keep these cases away from autonomous execution.
+
+### Measurement boundaries and matrix
+
+The historical Iris script jumps between target-relative viewpoints. Its
+live counterpart reads Gazebo camera headers and scene poses. Both project
+known marker centres into generated pixels. The existing simulator map
+export also contains ideal coordinates. The new rendered flight instead
+uses full RGB, decoded ArUco corners and same-boot-time ArduCopter
+`ATTITUDE` and `LOCAL_POSITION_NED` converted to FLU/ENU. Projection uses
+the diagonal intersection of a flat printed target on the simulated plane.
+No scene poses or target coordinates enter this measurement path. Tags
+and the synthetic survey clock are simulator proxies.
+
+Camera info and recorded shapes agreed with the unchanged Iris SDF at
+1280×960, rectified full frame, no crop or resize, zero distortion,
+fx/fy 369.504172/439.838964 and principal point (640,480). The optical
+centre is 0.11 m below the body. Stationary local −z was about 0.19 m
+with relative altitude near zero. We used the SITL local datum and assumed
+the boot and simulator clocks aligned, with 20 ms independent and 10 ms
+shared timing uncertainty in the revised profile. Neither the physical
+camera delivery nor the real water datum is verified.
+
+The two-strip flight landed and disarmed. It sampled 182 frames in 35.674 s
+from the 15 Hz stream, about 5 Hz by design. All 182 reached replay,
+202 tag observations covered 23/23 IDs and ID 14 appeared only once.
+Exact transport loss is unknown. Rendered capacity refusals fell from
+117 to zero, but raw still had 14 ambiguous detections, three split IDs,
+one missing and 20 switches. On the **same seven tags in two images**,
+manual, box and diagonal projected p95 were 0.226, 0.229 and 0.226 m
+(7/7 each). Across 202/202 box and diagonal results were 0.2255 and
+0.2258 m. No useful advantage was demonstrated. Box pixels were diagnostic
+only. No trained weights, floating water-centre annotations or realistic
+glare trial were available. Ground squares cannot validate those cases.
+
+Generated cases use 69 frames at 0.2 s intervals ending at 13.8 s, all
+buoys sharing one detection class, default seed 0, 1 px independent noise
+and a 5 m body altitude. Values are stress assumptions. Each row's
+`faults`, layout and seed specify deviations. The generator changes
+measurements before replay, leaving nominal scoring geometry untouched.
+
+| Cases | Boundary and duration |
+|---|---|
+| 000–015 | Fixed, 45, 72 and 93, each at seeds 0 and 37 with zero and +0.20 m vertical pose bias for the whole survey |
+| 016–023 | Remaining ±0.10/0.20/0.50 m pose offsets, separate +0.20 m assumed water level, 0.05 m jitter and a 0.30 m linear rise |
+| 024–031 | Per-state GPS noise, fixed and ramped east offsets, 1° roll or yaw, zero or 4 px noise and +6 px vertical reference bias |
+| 032–040 | 25% misses, ID 2 hidden, one clutter point every third frame, frames 10–17 lost, states 10–15 lost, state 10 reordered, stale from 48, reconnect or origin change from 40 (zero-based) |
+| 041–047 | 40 ms frame offset, 15 ms jitter, 0.2 rad/s rate noise, close pair, east motion bounded by 0.25 or 0.60 m at 1.3 rad/s, wrong gate match |
+| 048–051 | 30° and 45° limits, with and without +0.20 m bias |
+| 052–061 | Continuous 5 m radius turn at 0.6 and 2 m/s with pose sampled at −50, −20, 0, +20 and +50 ms |
+| 062–064 | Seeds 13/37/81 with height, 4 px, misses, burst loss, motion, east drift, yaw and clutter together |
+| 065–066 | +0.50 m drone east bias with matching boat offset or −0.20 m boat offset and bounded motion, 60 s delay in the offline clearance check |
+
+The normal cosine limit 0.25, 45° and 30° kept 195, 164 and 124 of 195
+projections. At +20 cm raw p95 was 0.0195, 0.0185 and 0.0186 m, all
+23/23 unique. Keep the default given the observation loss. For the five
+time shifts above, raw p95 was 76/32/24/32/76 mm at 0.6 m/s (2/23 each)
+and 278/132/49/87/231 mm at 2 m/s (4/23 each). These circles cover
+different arcs. Favor slower turns pending exposure verification. In
+041–042 the 200 ms brackets exceed the 125 ms limit, yielding zero unique
+targets. No clock or reset guards were relaxed.
+
+### Distance fit and route decisions
+
+![Raw and adjusted errors at the two rendered Gate markers](docs/survey-positions.svg)
+
+The simulated sheet supplies only two rounded gate widths per layout with
+0.02 m one-sigma tolerance. Explicit correspondences and shared factors
+enter one ENU solve. Relative widths cannot correct GPS translation, rotation
+or reflection. Case 047 was refused. An exact equal-weight 4.4 to 4.0 m test
+moved each end 0.20 m. Independent references, unequal weights, uncertain
+anchor-to-centre spacing and contradictions have separate regression tests.
+
+Of 68 attempts, 47 fits applied. At six decimal places absolute p95 improved
+in 24, worsened in 22 and tied in one. Withheld pair p95 improved in 28,
+worsened in 18 and tied in one. In 001 withheld p95 moved from 0.1906 m
+(45/253 baseline) to 0.0227 and 0.0213 m (251/251 each). For 004 the
+same comparison worsened from 0.0145 to 0.0253 to 0.0260 m (251/251
+each). On rendered data it went from 0.0923 m (1/253) to 0.3168 and
+0.2774 m (169/251 each). Withheld pairs exclude the proposed matched
+widths but can share endpoints. Independent truth remains essential.
+
+The separate simulated operator uses tag correspondences (mock decoded
+IDs for generated pixels), six manual prop observations with 0.05 m noise
+at seed 992, and [reviewed cards](simulation/scripts/survey_cards.json).
+Uncertain IDs receive no course role. Surveyed maps pass through GCS
+import, edit, save, reload and planning. Only the ideal control imports
+exact scene positions. Each map attempted Gate, Slalom and Channel.
+Baseline generated 87/204 routes and refused 117. Raw and adjusted each
+generated 150/204 and refused 54. These are planning outcomes. Field
+approval is blocked for every survey. Missing roles prevented baseline
+001 and rendered missions from starting.
+
+CSV centreline distances use the nearest point on each planned leg,
+commanded travel time, boat GPS offset and simulated buoy displacement.
+They exclude hull dynamics. The revised Slalom margin fell from 1.219 m
+in 000 to 0.866 m with drone-only bias (025), returned to 1.219 m with
+shared bias (065) and fell to 0.683 m with opposing offsets and movement
+(066). Median per-replay core CPU was 5.89 versus 2.83 s, median frame
+p95 wall time 191 versus 88 ms, and median worker peak RSS 101912 versus
+105036 KiB across 68 runs each. These include different track loads and
+host contention. They exclude capture, planning and fitting. No Jetson
+throughput inference is warranted.
+
+### Gazebo and ArduPilot SITL
+
+The [motion table](docs/survey-motion.csv) enumerates **only** the attempted
+executions, including repeats and refusals. Pair its case number and variant
+with the survey table. Of 33 attempts, 19 passed, eight failed, three
+were inconclusive and three were refused at Upload. These counts include
+ideal controls and retries. None of the 27 scored intervals recorded a
+contact or wrong-side violation. A blank physics result means unavailable. Each
+surveyed trial used the same GCS planner and boat stack with the selected
+core's final map. Baseline denotes the archived perception core. The old
+GCS importer was checked separately. The private ASGI fixture permits only
+its exact mounted synthetic map. Planner validation, fresh vehicle checks,
+approval, Upload, readback and Start still run. No weights or extra hardware
+were used. The manual boat interface is unchanged.
+
+Primary comparisons keep the same card, initial placement, water preset,
+0.5 m/s command, 1.5 m planning buffer, controller, 10 Hz stream request
+and 900 s timeout. The first five ideal controls used 300 s before allowing
+more host time. Identical replay noise does not imply bit-identical SITL
+timing. The existing evaluator checks every recorded physics step, projects
+the full collision prism, requires ≥0.25 m clearance, correct order and side,
+no exit reversal or contacts, and 5 s within 1 m at ≤0.2 m/s. Each successful
+run has a separate disarmed contact check outside its mission window.
+
+Entries give independent result, minimum clearance in metres and duration
+in seconds. A dash means the configuration was outside the execution subset.
+
+| Trial | Baseline | Raw | Adjusted |
+|---|---|---|---|
+| Fixed Gate 000 calm | Pass 1.294 · 41.68 | Pass 1.294 · 41.42 | Pass 1.294 · 41.86 |
+| Fixed Gate rendered calm | Plan refused | Pass 1.294 · 41.48 | Pass 1.294 · 41.70 |
+| Seed 45 Slalom 004 calm | Fail 0.738 · 145.39 | Fail 0.738 · 146.55 | Fail 0.738 · 146.45 |
+| Seed 72 Channel 010 calm | Pass 3.156 · 77.22 | Pass 3.156 · 77.16 | Pass 3.163 · 76.46 |
+| Seed 93 Channel 014 calm | — | — | Pass 2.748 · 70.98 |
+| Seed 72 Gate 009 normal | — | Pass 1.105 · 43.27 | — |
+| Fixed Channel 001 normal | Plan refused | Retry pass 4.175 · 71.33 | Pass 4.178 · 68.72 |
+| Seed 93 Gate 013 harsh | — | — | Upload refused, live retry failed 0.137 · 223.86 |
+| Seed 72 Slalom 010 calm | — | Upload refused, live pass 0.797 · 174.02 | — |
+| Seed 93 Slalom 014 calm | — | Upload refused, live pass 0.723 · 169.49 | — |
+
+Ideal controls gave fixed Gate/Slalom/Channel passes at 1.294/0.839/3.844 m
+and seed 45 Gate/Channel passes at 0.796/0.796 m. Seed 45 ideal Slalom
+failed at 0.744 m despite settling. In all three surveyed repeats the
+vehicle also reported completion and the same exit failed. Projecting the
+saved prism on the final gate normal explains why. In raw 004 the stern
+cleared at 171.441 s, recrossed at 171.613 s and cleared again at 172.539 s.
+The centre advanced from 0.621 to 0.637 m beyond the plane while the yaw
+change swept the stern 0.067 m back through it (baseline 0.054, adjusted
+0.067, ideal retry 0.053 m). Map fitting cannot fix this turn. Review the
+departure geometry before any controller change. Keep the independent veto.
+
+The calm, normal and harsh harbor presets use amplitudes 0, 0.08 and
+0.25 m. Over the same disarmed 20–40 s window the observed boat heave
+ranges were 0.000042, 0.155 and 0.504 m. Harsh roll range was 0.205 rad.
+The first red gate marker's vertical range was zero throughout. Buoys in
+these scenes are static. Bounded movement was injected only in replay.
+
+**Failures and retries.** Seed 93 harsh Gate moved over 1 m from the manual
+start. Upload caught a 0.228 m first-leg shortfall. Replanning with the live
+position enabled execution. After an initial heartbeat failure the live
+retry cleared the gate at 85.408 s, reached the waypoint and drifted in
+HOLD. The hull crossed back outside the gate opening. Clearance dropped
+to 0.137 m around 171.533 s, below the 0.25 m requirement even without
+recorded contact. After over 120 simulated
+seconds without settling, the latest reported position was 11.38 m from
+the finish. Operator Stop through the isolated GCS confirmed HOLD. This
+was an interrupted failure, not a timeout or autonomous completion.
+The two held-out Slalom cards also lost 0.109 m (72) and 0.026 m (93)
+of required first-leg clearance from the actual start. Both refused Upload.
+Regenerating and approving from live positions passed both trials without
+changing the controller, buffer or passage rules.
+
+Overlapping stacks produced stale heartbeats in the first fixed Slalom
+and seed 45 Gate controls (inconclusive), seed 45 Slalom control, fixed
+001 raw Channel and first live harsh Gate (failed). The table uses the
+repeats. A launcher edit during the series ended the batch shell early.
+The interrupted 72 baseline Channel is inconclusive. Both unfinished
+Channel comparisons ran again with two workers. The complete 93 recording
+was independently rescored using its original session times and contact
+proof. The motion CSV keeps the interrupted attempts. Use fewer workers
+on busy hosts. No route thresholds were reduced.
+
+### Regression checks and evidence
+
+Before editing, 442 combined drone/GCS tests passed. A UDP-to-serial
+reader replacement test failed once and passed with its class on retry.
+Boat tests (70), frontend (44 and production build), validation targets
+and 95 host simulation tests passed. The NVIDIA-only check skipped.
+The isolated contact test passed in the simulator image after host
+Gazebo binding issues.
+
+Final checks passed for 262 drone, 201 GCS, 70 boat, 44 frontend and
+97 host simulation tests plus the isolated real-physics recorder. NVIDIA
+remained skipped. Frontend build, Compose config and the boat, simulator
+and Iris validation targets passed. An intermediate test run missed the
+new persistent warning in seven assertions. They now check both the
+immediate cause and survey warning. One recorder repeat ended with a
+truncated JSON line and passed on a fresh isolated run. The adjustment
+CLI reproduced case 001's stored bundle.
+
+Local evidence is under `simulation/logs/v2/` (review.log, caminfo,
+flight.log, pixels.json, replays, per-layout files, motion and test logs)
+and `simulation/logs/drone-sitl/20261225T175025Z-lABzjZ/`. Raw evidence is
+ignored. The linked CSV summaries and plots travel with the branch.
+Replaying the same recording is paired. A new flight will vary. A physical
+gate, measured exposure timing and water-centre labels, independent
+GNSS and hull checks, tether dynamics and sustained onboard performance
+remain open.
+
+### Historical review
+
+The remaining design review describes the starting system and proposed work.
+Use the results above and application guides for implemented behavior.
 
 ## Decision
 
@@ -388,7 +686,10 @@ def evaluate(out, stats):
     if out.name == "iris1":
         print(Counter(t["estimate_status"] for t in tracks), max(t["age_s"] for t in tracks))
         tracks[0]["position_enu_m"][0] += 100
-        print("Points after ENU mismatch", len(track_report_map(reports[-1])["buoys"]))
+        try:
+            print("Points after ENU mismatch", len(track_report_map(reports[-1])["buoys"]))
+        except ValueError as error:
+            print("Rejected ENU mismatch", error)
 
 
 for noise in (1, 4):

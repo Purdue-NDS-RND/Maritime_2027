@@ -9,6 +9,15 @@ This establishes simulator acceptance; physical-boat performance is unverified.
 See [recorded results](#recorded-simulator-results) below and
 [boat execution](boat_execution.md) for interfaces and fault behavior.
 
+The [later paired survey trials](../REVISIONS.md#v2-validation) used 0.5 m/s,
+different cards and a separate Iris flight. Both rendered Gate maps passed
+in calm water. The seed 45 Slalom exit reversal persisted with ideal, baseline,
+revised raw and distance-adjusted maps despite completion and settling.
+The harsh-water seed 93 Gate retry drifted back across the exit in HOLD
+and reached 0.137 m clearance. Keep the whole-hull and settling criteria
+and the v1 field execution block. These trials do not change the original
+milestone acceptance scope.
+
 Read this alongside the [system design](design.md). This document defines the
 current first milestone and supersedes the earlier plan to defer the custom
 GCS until after boat-only development. Boat-only testing remains the first

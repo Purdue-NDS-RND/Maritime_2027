@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="446" viewBox="0 0 840 446" role="img" aria-labelledby="title desc">
+<title id="title">Rendered gate, raw and adjusted positions</title>
+<desc id="desc">Two independent close-ups of gate endpoints in centimetres relative to each tag. North tag moves southeast. South tag moves northeast. Fitting the 4 metre width moves both endpoints closer to their respective tag centres.</desc>
+<rect width="840" height="446" fill="white"/>
+<g font-family="system-ui,sans-serif" fill="#18324a">
+<text x="34" y="40" font-size="23" font-weight="700">What moved when the gate width was fitted?</text>
+<text x="34" y="68" font-size="15">Rendered Iris · separate views centred on each tag · equal scales · centimetres</text>
+<circle cx="45" cy="98" r="6" fill="#92552b"/><text x="60" y="103">Raw</text>
+<rect x="130" y="92" width="12" height="12" fill="#087b79"/><text x="151" y="103">Adjusted</text>
+<path d="M266 90v16m-8-8h16" stroke="#18324a" stroke-width="3"/><text x="282" y="103">Tag centre</text>
+<g font-size="15" font-weight="600" text-anchor="middle"><text x="245" y="144">North tag · ID 2</text><text x="620" y="144">South tag · ID 3</text></g>
+<!-- 40 px/cm. Origins (325,240) and (700,240). -->
+<g id="axes" transform="translate(325,240)">
+<path d="M-200-80H40V120H-200ZM-160-80V120M-120-80V120M-80-80V120M-40-80V120M-200-40H40M-200 40H40M-200 80H40" fill="none" stroke="#d8e3ea"/>
+<path d="M-200 0H40M0-80V120" stroke="#7790a4"/>
+<path d="M0-9V9M-9 0H9" stroke="#18324a" stroke-width="3"/>
+<g fill="#435b71" font-size="13" text-anchor="middle"><text x="-160" y="140">−4</text><text x="-80" y="140">−2</text><text y="140">0</text>
+<text x="-220" y="-75">+2</text><text x="-220" y="5">0</text><text x="-220" y="85">−2</text></g></g>
+<use href="#axes" x="375"/>
+<path d="M204.53 197.67L298.93 281.15M564.35 345.93L612.73 303.34" stroke="#526581" stroke-width="2"/>
+<g fill="#92552b"><circle cx="204.53" cy="197.67" r="7"/><circle cx="564.35" cy="345.93" r="7"/></g>
+<g fill="#087b79"><rect x="291.93" y="274.15" width="14" height="14"/><rect x="605.73" y="296.34" width="14" height="14"/></g>
+<g text-anchor="middle" font-size="14"><text x="245" y="409">East error (cm)</text><text x="620" y="409">East error (cm)</text>
+<text transform="translate(62 260) rotate(-90)">North error (cm)</text><text transform="translate(437 260) rotate(-90)">North error (cm)</text></g>
+</g></svg>

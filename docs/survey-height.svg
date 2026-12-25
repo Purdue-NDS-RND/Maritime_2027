@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="438" viewBox="0 0 840 438" role="img" aria-labelledby="title desc">
+<title id="title">Unique recovery under vertical pose bias</title>
+<desc id="desc">All 23 targets projected at every height bias. The original tracker confirmed 2, 10, 10, 23, 10, 10, 2 unique targets. The simulation profile confirmed 18, 23, 23, 23, 23, 23, 22.</desc>
+<rect width="840" height="438" fill="#fff"/>
+<g font-family="system-ui,sans-serif" fill="#18324a">
+<text x="34" y="40" font-size="23" font-weight="700">Height bias can hide a fragmented map</text>
+<text x="34" y="69" font-size="15">Fixed Iris script · 1 px · seed 0 · 23 physical targets · 195 projections per run</text>
+<g font-size="14">
+<rect x="40" y="91" width="15" height="15" fill="#92552b"/><text x="64" y="104">Baseline unique</text>
+<rect x="222" y="91" width="15" height="15" fill="#087b79"/><text x="246" y="104">Revised raw unique</text>
+<path d="M430 99h32" stroke="#526581" stroke-width="2" stroke-dasharray="5 3"/><text x="471" y="104">Targets with projections (both)</text>
+<g fill="#526581" text-anchor="end"><text x="62" y="145">23</text><text x="62" y="217">15</text><text x="62" y="262">10</text><text x="62" y="352">0</text></g>
+<path d="M74 141H800" stroke="#526581" stroke-width="2" stroke-dasharray="5 3"/>
+<path d="M74 213H800M74 258H800M74 348H800" stroke="#cad6de"/>
+<path d="M93 348v-18h30v18M196 348v-90h30v90M299 348v-90h30v90M402 348V141h30v207M505 348v-90h30v90M608 348v-90h30v90M711 348v-18h30v18" fill="#92552b"/>
+<path d="M128 348v-162h30v162M231 348V141h30v207M334 348V141h30v207M437 348V141h30v207M540 348V141h30v207M643 348V141h30v207M746 348V150h30v198" fill="#087b79"/>
+<g text-anchor="middle" font-weight="600">
+<text x="108" y="322">2</text><text x="143" y="178">18</text>
+<text x="211" y="250">10</text><text x="246" y="134">23</text>
+<text x="314" y="250">10</text><text x="349" y="134">23</text>
+<text x="417" y="134">23</text><text x="452" y="134">23</text>
+<text x="520" y="250">10</text><text x="555" y="134">23</text>
+<text x="623" y="250">10</text><text x="658" y="134">23</text>
+<text x="726" y="322">2</text><text x="761" y="143">22</text>
+</g>
+<g text-anchor="middle"><text x="126" y="373">−50</text><text x="229" y="373">−20</text><text x="332" y="373">−10</text><text x="435" y="373">0</text><text x="538" y="373">+10</text><text x="641" y="373">+20</text><text x="744" y="373">+50</text>
+<text x="435" y="407" font-weight="600">Injected camera height error (cm) · categories equally spaced</text></g>
+</g></g></svg>

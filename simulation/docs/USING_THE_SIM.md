@@ -353,3 +353,67 @@ Each motion directory holds source and image identities, operation results,
 vehicle observations and, when available, contact proof, physics evidence
 and independent evaluation. Keep these large artifacts local. The aggregated
 tables are `paired.csv` and `motion.csv`.
+
+For the original review numbers use the archived files and the same
+environment from the first block. This runs the original embedded probe
+including its ENU mismatch check.
+
+```bash
+VENV="$PWD/.venv"
+(
+  cd "$BASE"
+  sed -n '344,427p' REVISIONS.md | PYTHONPATH=drone:. uv run --no-project --python "$VENV/bin/python" python -
+)
+```
+
+For the reduced-load repeats and live-start diagnostics, wait for the
+primary series to finish. These use distinct output names and keep the
+same cards, physics, controller and limits. Only the two held-out Slalom
+repeats change the start source from the original series.
+
+One operator intervention matters for reproduction. The harsh live retry
+drifted in HOLD without settling. After more than 120 simulated seconds
+in that state the operator used `POST /api/stop` on the isolated GCS
+at port 18229. Before repeating this intervention, match the current
+simulator container ID and published port to `containers.json`, verify
+the active mission against the saved approval and confirm the boat
+remains outside its finish radius. The saved `operator-stop.json` holds
+the status, receipt and HOLD confirmation. The scripts leave the full
+timeout active in the absence of this intervention.
+
+```bash
+export OPENBLAS_NUM_THREADS=1
+L=simulation/logs/v2
+secondary_case() {
+  local port=$1 layout=$2 case_id=$3 suffix=$4 preset=$5
+  shift 5
+  echo "Running $layout-$case_id-$suffix"
+  uv run --no-project --python .venv/bin/python python simulation/scripts/survey_runner.py execute \
+    --parallel-isolated --streamrate 10 --port "$port" --scenario "$L/$layout/scenario.json" \
+    --case "$L/$layout/$case_id" --output "$L/motion/$layout-$case_id-$suffix" \
+    --water "$preset" --synthetic-fixture "$@" > "$L/$port.log" 2>&1 || echo "Inspect $port.log"
+}
+secondary_case 18228 built-in 001-raw-channel retry normal --manual-start --spawn-at-start &
+secondary_case 18229 seed93 013-adjusted-gate live-retry harsh &
+wait
+secondary_case 18230 seed72 010-raw-slalom live calm &
+secondary_case 18231 seed93 014-raw-slalom live calm &
+wait
+survey_python simulation/scripts/survey_results.py "$L"
+```
+
+The original launcher exited early after it was edited mid-run. For that
+session only, the following commands repeated the unfinished Channel pair
+after the interrupted directory was preserved with an `-interrupted` suffix.
+The seed 93 mission had already finished, disarmed and recorded contact proof.
+This is the exact independent rescore over its saved session window. Use
+the timestamps of the actual recording for any other trial.
+
+```bash
+tail -2 simulation/scripts/survey_series.txt > "$L/repeat-channel.txt"
+JOBS=2 simulation/scripts/survey_series.sh "$L" "$L/repeat-channel.txt"
+D="$L/motion/seed93-014-adjusted-channel"
+survey_python simulation/scripts/evaluate_run.py --recording "$D/physics.jsonl.gz" \
+  --footprint "$D/hull-footprint.json" --course "$D/evaluation-course.json" \
+  --output "$D/evaluation.json" --start-s 60.899 --end-s 131.882
+```
