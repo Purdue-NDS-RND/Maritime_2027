@@ -86,6 +86,9 @@ class PlaneProjector:
         self.calibration = calibration
         if not water or water.get("model") != "horizontal_plane":
             raise Unavailable("water_surface_unavailable")
+        for key in ("up_m", "shared_sigma_m"):
+            if type(water.get(key)) not in (int, float) or not np.isfinite(water[key]):
+                raise Unavailable("water_surface_unavailable")
         self.height = float(water["up_m"])
         if not np.isfinite(self.height) or not water.get("model_id"):
             raise Unavailable("invalid_water_surface")

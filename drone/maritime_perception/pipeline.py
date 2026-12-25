@@ -105,6 +105,18 @@ class PerceptionPipeline:
                 raise Unavailable("frame_origin_mismatch")
             transform = ImageTransform(frame, self.calibration)
             pose = self.pose.at(stamp_ns)
+            if not self.settings["synthetic"]:
+                if not self.projector.water_sigma:
+                    raise Unavailable("water_level_uncertainty_unavailable")
+                if not any(np.any(factor[2]) for factor in pose.factors.values()):
+                    raise Unavailable("pose_height_uncertainty_unavailable")
+                # Require the delivered full sensor domain and affine crop/resize
+                # contract, independently bound at capture rather than inferred.
+                contract = self.settings.get("delivered_image")
+                if not contract or any(frame.get(k) != contract.get(k) for k in (
+                        "calibration_id", "source_image_size", "input_image_size",
+                        "source_from_input", "image_domain")):
+                    raise Unavailable("unverified_image_delivery")
             seen = set()
             for detection in frame["detections"]:
                 if not isinstance(detection, dict):

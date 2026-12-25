@@ -1,0 +1,99 @@
+"""Inside the dedicated Iris container only. Survey strips in local NED metres."""
+
+from pathlib import Path
+import json
+import time
+import sys
+
+sys.path.insert(0, "/opt/drone")
+from camera_check import frames, cv2, aruco, mavutil
+
+out = Path("/sim") / Path("/sim/latest-run.txt").read_text().strip()
+link = mavutil.mavlink_connection("tcp:127.0.0.1:5762")
+assert link.wait_heartbeat(timeout=15).type == mavutil.mavlink.MAV_TYPE_QUADROTOR
+link.mav.request_data_stream_send(1, 1, 0, 20, 1)
+dictionary = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
+detect = (
+    aruco.ArucoDetector(dictionary).detectMarkers
+    if hasattr(aruco, "ArucoDetector")
+    else lambda a: aruco.detectMarkers(a, dictionary)[0:3]
+)
+telemetry = (out / "telemetry.jsonl").open("x", buffering=1)
+images = (out / "images.jsonl").open("x", buffering=1)
+
+
+def receive():
+    while m := link.recv_match():
+        if m.get_type() == "STATUSTEXT":
+            print(m.text, flush=True)
+        if m.get_type() in ("LOCAL_POSITION_NED", "GLOBAL_POSITION_INT", "ATTITUDE"):
+            print(json.dumps(m.to_dict()), file=telemetry)
+
+
+def wait_for(check, seconds=45):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        receive()
+        if check():
+            return
+        time.sleep(0.05)
+    raise RuntimeError(str(link.messages.get("LOCAL_POSITION_NED")))
+
+
+link.set_mode("GUIDED")
+wait_for(lambda: link.flightmode == "GUIDED")
+link.arducopter_arm()
+wait_for(link.motors_armed)
+try:
+    link.mav.command_long_send(1, 1, 22, 0, 0, 0, 0, 0, 0, 0, 4.5)
+    wait_for(
+        lambda: (
+            "LOCAL_POSITION_NED" in link.messages
+            and link.messages["LOCAL_POSITION_NED"].z < -4
+        )
+    )
+    for north, east in [(0, 3), (0, -74), (-18, -74), (-18, 0), (0, 0)]:
+        print("strip end", north, east, flush=True)
+        link.mav.set_position_target_local_ned_send(
+            0, 1, 1, 1, 3576, north, east, -4.5, *([0] * 8)
+        )
+        last = 0
+        for (s, ns), rgb in frames(180):
+            receive()
+            stamp = s * 10**9 + ns
+            if stamp - last < 180000000:
+                continue
+            last = stamp
+            pos = link.messages["LOCAL_POSITION_NED"]
+            corners, ids, _ = detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+            tags = (
+                {}
+                if ids is None
+                else {
+                    int(i): c.reshape(4, 2).tolist()
+                    for i, c in zip(ids.ravel(), corners)
+                }
+            )
+            if tags:
+                cv2.imwrite(
+                    str(out / f"{stamp}.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                )
+            print(
+                json.dumps(
+                    dict(
+                        sim_ns=stamp,
+                        boot_ms=pos.time_boot_ms,
+                        tags=tags,
+                        shape=rgb.shape,
+                    )
+                ),
+                file=images,
+            )
+            if (pos.x - north) ** 2 + (pos.y - east) ** 2 < 0.4:
+                break
+        else:
+            raise TimeoutError("strip")
+finally:
+    link.set_mode("LAND")
+    wait_for(lambda: not link.motors_armed(), 120)
+    print("landed, disarmed")
