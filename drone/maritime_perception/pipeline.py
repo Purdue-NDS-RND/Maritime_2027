@@ -76,7 +76,8 @@ class PerceptionPipeline:
         except (Unavailable, AttributeError, KeyError, TypeError, ValueError) as exc:
             self.pending_diagnostics.append({"status": "rejected", "reason": str(exc), "kind": "imu_state"})
 
-    def process_frame(self, frame):
+    def project_frame(self, frame, bearings=None):
+        """Consume a frame once. Optional output shares the accepted pose and pixel."""
         if not isinstance(frame, dict) or not isinstance(frame.get("id"), str) or not frame["id"]:
             raise Unavailable("invalid_frame_id")
         if not isinstance(frame.get("detections"), list):
@@ -133,11 +134,21 @@ class PerceptionPipeline:
                     pixel, cov = transform.to_source(detection["pixel_uv"], detection.get("pixel_covariance"))
                     if np.any(pixel < 0) or np.any(pixel >= [self.calibration.width, self.calibration.height]):
                         raise Unavailable("pixel_outside_calibrated_image")
-                    observations.append(self.uncertainty.propagate(pixel, cov, pose, frame, detection, clock))
+                    observation = self.uncertainty.propagate(pixel, cov, pose, frame, detection, clock)
+                    if bearings is not None:
+                        from .multiview import Bearing
+                        centre, ray = self.projector.world_ray(pixel, pose, frame["image_domain"])
+                        bearings.append(Bearing(observation, centre, ray, pixel, cov, pose,
+                                                detection["reference_method"], self.projector.height))
+                    observations.append(observation)
                 except (Unavailable, KeyError, TypeError, ValueError) as exc:
                     diagnostics.append({"detection_id": detection.get("id", "unknown"), "status": "rejected", "reason": str(exc), "kind": "projection"})
         except (Unavailable, KeyError, TypeError, ValueError) as exc:
             diagnostics.append({"status": "rejected", "reason": str(exc), "kind": "frame", "frame_id": frame["id"]})
+        return stamp_ns, published_ns, observations, diagnostics
+
+    def process_frame(self, frame):
+        stamp_ns, published_ns, observations, diagnostics = self.project_frame(frame)
         decisions = self.tracker.step(stamp_ns, observations)
         if any(d["status"] == "rejected" and d.get("kind") != "projection" for d in diagnostics):
             self.tracker.issues.add("unavailable_measurements")
