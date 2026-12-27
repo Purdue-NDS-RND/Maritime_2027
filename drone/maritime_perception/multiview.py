@@ -1,7 +1,7 @@
 """Experimental static landmark estimators. No scene or identity inputs."""
 
-from dataclasses import dataclass, field
 import math
+from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -24,42 +24,42 @@ class Bearing:
 
     def record(self):
         o, p = self.observation, self.pose
-        return dict(
-            detection_id=o.detection_id,
-            frame_id=o.frame_id,
-            stamp_ns=o.stamp_ns,
-            calibration=o.calibration_id,
-            class_id=o.class_id,
-            reference=self.reference,
-            pixel=self.pixel.tolist(),
-            pixel_cov=self.pixel_cov.tolist(),
-            position=p.position.tolist(),
-            attitude_xyzw=p.attitude.as_quat().tolist(),
-            position_reference=p.position_reference,
-            samples=p.sample_stamps,
-            centre=self.centre.tolist(),
-            direction=self.direction.tolist(),
-            water=self.water,
-            mean_en_m=o.mean.tolist(),
-            independent=o.independent_cov.tolist(),
-            factors={k: v.tolist() for k, v in o.factors.items()},
-        )
+        return {
+            "detection_id": o.detection_id,
+            "frame_id": o.frame_id,
+            "stamp_ns": o.stamp_ns,
+            "calibration": o.calibration_id,
+            "class_id": o.class_id,
+            "reference": self.reference,
+            "pixel": self.pixel.tolist(),
+            "pixel_cov": self.pixel_cov.tolist(),
+            "position": p.position.tolist(),
+            "attitude_xyzw": p.attitude.as_quat().tolist(),
+            "position_reference": p.position_reference,
+            "samples": p.sample_stamps,
+            "centre": self.centre.tolist(),
+            "direction": self.direction.tolist(),
+            "water": self.water,
+            "mean_en_m": o.mean.tolist(),
+            "independent": o.independent_cov.tolist(),
+            "factors": {k: v.tolist() for k, v in o.factors.items()},
+        }
 
 
 def geometry(views):
     c = np.array([v.centre for v in views])
     d = np.array([v.direction for v in views])
     if not len(c):
-        return dict(baseline_m=0, angle_deg=0, pairs=0)
+        return {"baseline_m": 0, "angle_deg": 0, "pairs": 0}
     if not np.isfinite(c).all() or not np.allclose(np.linalg.norm(d, axis=1), 1):
         raise Unavailable("invalid_bearing")
     separation = np.linalg.norm(c[:, None] - c, axis=2)
     angles = np.degrees(np.arccos(np.clip(d @ d.T, -1, 1)))
-    return dict(
-        baseline_m=float(separation.max()),
-        angle_deg=float(angles.max()),
-        pairs=int(np.triu((separation >= 1) & (angles >= 5), 1).sum()),
-    )
+    return {
+        "baseline_m": float(separation.max()),
+        "angle_deg": float(angles.max()),
+        "pairs": int(np.triu((separation >= 1) & (angles >= 5), 1).sum()),
+    }
 
 
 @dataclass
@@ -266,7 +266,7 @@ class Survey:
         for i, j in zip(*linear_sum_assignment(costs)):
             v = views[i]
             o = v.observation
-            item = dict(detection_id=o.detection_id, frame_id=o.frame_id)
+            item = {"detection_id": o.detection_id, "frame_id": o.frame_id}
             decisions.append(item)
             if i in conflict or (j >= real.shape[1] and candidates[i].any()):
                 item.update(status="ambiguous", reason="competing_bearings")

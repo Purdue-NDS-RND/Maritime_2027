@@ -8,6 +8,17 @@ import os
 
 
 def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pattern", choices=("control", "dogleg"), default="control")
+    pattern = parser.parse_args().pattern
+    route = [(0, 3), (0, -74), (-18, -74), (-18, 0), (0, 0)]
+    if pattern == "dogleg":
+        # Operator strip bounds in N,E. Cross both short ends and re-fly
+        # the north strip from a second lateral offset. No tag feedback.
+        route = [(1, 4), (1, -76), (-20, -76), (-20, -37),
+                 (-14, -56), (-14, -76), (-3, -76), (-3, 4), (0, 0)]
     if (
         os.getenv("GZ_PARTITION") != "maritime_drone_sitl"
         or not Path("/tmp/drone-ready").is_file()
@@ -63,7 +74,7 @@ def main():
                 and link.messages["LOCAL_POSITION_NED"].z < -4
             )
         )
-        for north, east in [(0, 3), (0, -74), (-18, -74), (-18, 0), (0, 0)]:
+        for north, east in route:
             print("strip end", north, east, flush=True)
             link.mav.set_position_target_local_ned_send(
                 0, 1, 1, 1, 3576, north, east, -4.5, *([0] * 8)
@@ -85,7 +96,7 @@ def main():
                         for i, c in zip(ids.ravel(), corners)
                     }
                 )
-                if tags:
+                if tags or pattern == "dogleg":
                     cv2.imwrite(
                         str(out / f"{stamp}.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                     )

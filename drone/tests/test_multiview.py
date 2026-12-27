@@ -2,7 +2,6 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-
 from maritime_perception.contracts import Observation
 from maritime_perception.multiview import Bearing, Survey, fit, geometry
 from maritime_perception.validation import Unavailable
