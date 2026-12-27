@@ -71,7 +71,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("footprint", type=Path)
+    p.add_argument("--adjusted-overlap", action="store_true")
     p.add_argument("--screen-existing", action="store_true")
+    p.add_argument(
+        "--overlap", action="store_true", help="review a matched live Gate subset"
+    )
     args = p.parse_args()
     root = args.root.resolve()
     if not root.is_relative_to((SIM / "logs").resolve()):
@@ -93,11 +97,35 @@ def main():
         ("seed45", "004", "raw", "slalom", (1.5, -57)),
         ("seed93", "013", "adjusted", "gate", (-12, 7)),
     ]
+    if args.overlap:
+        trials = [
+            ("built-in", "overlap", name, "gate", None)
+            for name in ("raw", "plane", "hybrid")
+        ]
+    if args.adjusted_overlap:
+        trials = [("built-in", "overlap", "adjusted", "gate", None)]
     for index, (layout, case, method, task, end) in enumerate(trials):
         name = f"{case}-{method}-{task}" if not end else f"finish{index}-{task}"
         out = root / layout / name
         _, roles, props = mock_inputs(root, layout)
-        if method in ("raw", "adjusted"):
+        if args.adjusted_overlap:
+            assisted = root / "assisted/overlap"
+            (assisted / "raw").mkdir(parents=True)
+            fit = read(root / "distance/overlap-hybrid.json")
+            if (
+                fit["report"] != read(root / "live/results/overlap/hybrid/report.json")
+                or not fit["applied"]
+            ):
+                raise ValueError("distance fit missing or unrelated")
+            write_json(assisted / "raw/fit.json", fit)
+            write_json(
+                assisted / "raw/operator.json",
+                read(root / "live/results/overlap/hybrid/operator.json"),
+            )
+            course, m = review(assisted, "adjusted", roles, props)
+        elif args.overlap:
+            course, m = review(root / "live/results" / case, method, roles, props)
+        elif method in ("raw", "adjusted"):
             source = root / layout / f"{case}-{method}-{task}" / "survey.json"
             course = read(source)
             m = load_course(source.read_text())["map"]

@@ -61,6 +61,17 @@ def route_cases():
 def waypoints(pattern, spacing, aim=None):
     # Operator defines a 20 x 8 m gate strip and optional larger course strips.
     s = spacing / 2
+    if pattern == "overlap":
+        return [
+            (4, 1),
+            (-76, 1),
+            (-76, -18),
+            (4, -18),
+            (4, -10),
+            (-76, -10),
+            (-76, -2),
+            (4, -2),
+        ]
     if pattern == "course":
         return [(4, 0), (-76, 0), (-76, -9), (-36, -9), (-36, -18), (-76, -18)]
     if pattern == "straight":
@@ -105,6 +116,20 @@ def continuous(dest, f, aim=None):
     origin, cal, targets, _ = course_inputs(SIM)
     pattern = f["pattern"]
     points = waypoints(pattern, f.get("spacing_m", 4), aim)
+    if "layout" in f:
+        # The operator card supplies heading. Only the sensor generator uses
+        # the randomized layout, after route selection.
+        from random_course import generate
+        from survey_compare import cards
+
+        layout = f["layout"]
+        forward = np.asarray(cards(layout)["gate"]["steps"][0]["setup"]["direction"])
+        forward = forward / np.linalg.norm(forward)
+        left = np.array([-forward[1], forward[0]])
+        points = [(-x * forward - y * left).tolist() for x, y in points]
+        scene = generate(read(SIM / "scenarios/competition.json"), int(layout[4:]))
+        for v, obj in zip(targets, scene["buoys"]):
+            v["enu"][:2] = [obj["pose"]["x"], obj["pose"]["y"]]
     total, pose = trajectory(
         points, f.get("speed_m_s", 2), f.get("turn_s", 1), f.get("altitude_m", 5)
     )
@@ -234,9 +259,35 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("--final", action="store_true")
+    p.add_argument("--extended", action="store_true")
     args = p.parse_args()
     if not args.root.resolve().is_relative_to((SIM / "logs").resolve()):
         p.error("use ignored logs")
+    if args.extended:
+        cases = [
+            {
+                "layout": layout,
+                "pattern": pattern,
+                "seed": seed,
+                "gps_m": 0.08,
+                "height_m": 0.1,
+            }
+            for layout in ("seed45", "seed72", "seed93")
+            for seed in (7, 37)
+            for pattern in ("straight", "parallel", "cross")
+        ]
+        cases.extend(
+            {
+                "pattern": "overlap",
+                "altitude_m": 4.5,
+                "interval_s": 1.0,
+                "angle_deg": limit,
+            }
+            for limit in (45, 75)
+        )
+        for i, f in enumerate(cases):
+            continuous(args.root / "replays" / f"area{i:02}", f)
+        raise SystemExit
     cases = (
         route_cases()
         if not args.final

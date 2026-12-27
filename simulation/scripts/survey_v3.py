@@ -332,6 +332,7 @@ def main():
     p.add_argument("--method", choices=METHODS, default="raw")
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--dogleg", type=Path)
+    p.add_argument("--overlap", type=Path)
     p.add_argument("--plan", nargs="+", default=[])
     args = p.parse_args()
     root = args.root.resolve()
@@ -343,6 +344,12 @@ def main():
     for case in args.plan:
         if not case.isalnum() or not (root / "replays" / case).is_dir():
             p.error("expected prepared case name")
+    if args.overlap:
+        prepare(
+            root / "replays/overlap",
+            {"rendered": True, "pattern": "overlap"},
+            args.overlap,
+        )
     if args.dogleg:
         prepare(
             root / "replays/dogleg",

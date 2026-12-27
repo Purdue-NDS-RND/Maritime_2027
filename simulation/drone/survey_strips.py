@@ -1,31 +1,55 @@
 """Inside the dedicated Iris container only. Survey strips in local NED metres."""
 
-from pathlib import Path
 import json
-import time
-import sys
 import os
+import sys
+import time
+from pathlib import Path
 
 
 def main():
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pattern", choices=("control", "dogleg"), default="control")
+    parser.add_argument(
+        "--pattern", choices=("control", "dogleg", "overlap"), default="control"
+    )
     pattern = parser.parse_args().pattern
+    # Keep the field and console paths separate from simulator patterns.
     route = [(0, 3), (0, -74), (-18, -74), (-18, 0), (0, 0)]
+    if pattern == "overlap":
+        route = [
+            (1, 4),
+            (1, -76),
+            (-18, -76),
+            (-18, 4),
+            (-10, 4),
+            (-10, -76),
+            (-2, -76),
+            (-2, 4),
+            (0, 0),
+        ]
     if pattern == "dogleg":
         # Operator strip bounds in N,E. Cross both short ends and re-fly
         # the north strip from a second lateral offset. No tag feedback.
-        route = [(1, 4), (1, -76), (-20, -76), (-20, -37),
-                 (-14, -56), (-14, -76), (-3, -76), (-3, 4), (0, 0)]
+        route = [
+            (1, 4),
+            (1, -76),
+            (-20, -76),
+            (-20, -37),
+            (-14, -56),
+            (-14, -76),
+            (-3, -76),
+            (-3, 4),
+            (0, 0),
+        ]
     if (
         os.getenv("GZ_PARTITION") != "maritime_drone_sitl"
         or not Path("/tmp/drone-ready").is_file()
     ):
         raise RuntimeError("Run inside the dedicated ready Iris SITL container")
     sys.path.insert(0, "/opt/drone")
-    from camera_check import frames, cv2, aruco, mavutil
+    from camera_check import aruco, cv2, frames, mavutil
 
     out = Path("/sim") / Path("/sim/latest-run.txt").read_text().strip()
     link = mavutil.mavlink_connection("tcp:127.0.0.1:5762")
@@ -62,6 +86,15 @@ def main():
             time.sleep(0.05)
         raise RuntimeError(str(link.messages.get("LOCAL_POSITION_NED")))
 
+    if pattern != "control":
+        # Wait for navigation to settle before requesting an ordinary arm.
+        wait_for(
+            lambda: (
+                "LOCAL_POSITION_NED" in link.messages
+                and link.messages["LOCAL_POSITION_NED"].time_boot_ms > 35000
+            ),
+            240,
+        )
     link.set_mode("GUIDED")
     wait_for(lambda: link.flightmode == "GUIDED")
     try:
@@ -96,18 +129,18 @@ def main():
                         for i, c in zip(ids.ravel(), corners)
                     }
                 )
-                if tags or pattern == "dogleg":
+                if tags or pattern != "control":
                     cv2.imwrite(
                         str(out / f"{stamp}.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                     )
                 print(
                     json.dumps(
-                        dict(
-                            sim_ns=stamp,
-                            boot_ms=pos.time_boot_ms,
-                            tags=tags,
-                            shape=rgb.shape,
-                        )
+                        {
+                            "sim_ns": stamp,
+                            "boot_ms": pos.time_boot_ms,
+                            "tags": tags,
+                            "shape": rgb.shape,
+                        }
                     ),
                     file=images,
                 )

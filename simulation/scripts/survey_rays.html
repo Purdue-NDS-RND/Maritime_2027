@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six views of target 2</title>
+<style>
+body{margin:auto;padding:4vw;max-width:1060px;background:#f5f6f2;color:#133445;font:16px/1.5 system-ui}
+h1{font-size:clamp(1.7rem,4vw,3rem);letter-spacing:-.04em;margin:.2em 0}
+small{color:#376271;font-weight:600;letter-spacing:.12em}
+section{display:grid;grid-template-columns:1.6fr 1fr;align-items:center;gap:2em}
+svg{width:100%;display:block;font:15px system-ui;overflow:visible}
+figure{margin:0;background:white;padding:1em;border-radius:12px}
+aside{padding:0 1em}
+label{display:block;padding:10px 0} input{accent-color:#08685c;vertical-align:middle}
+output{font-variant-numeric:tabular-nums}
+strong{display:block;margin-top:1em} p{max-width:72ch}
+@media(max-width:690px){section{grid-template-columns:1fr}aside{padding:0}svg{font-size:19px}}
+</style>
+<small>IRIS &nbsp; / &nbsp; SCRIPTED 000 + 001</small>
+<h1>Six views of target 2</h1>
+<p>Each line starts at the camera. The orange dots show where the lines meet the assumed water level. The green diamond shows the best fit in space.</p>
+<label><input id="bias" type="checkbox" checked> Raise all reported camera positions by 20 cm</label>
+<section>
+<figure>
+<svg id="space" role="img" aria-label="Six measured rays in a rotatable three-dimensional view" viewBox="0 0 580 550"></svg>
+<label>Rotate view <input type="range" id="angle" min="-180" max="180" value="28"></label>
+</figure>
+<aside>
+<small>WATER PLANE &nbsp; / &nbsp; TOP VIEW</small>
+<svg id="top" role="img" aria-label="Horizontal offsets from the true centre in centimetres" viewBox="0 0 330 285"></svg>
+<output id="stats" aria-live="polite"></output>
+</aside>
+</section>
+<p>One common height error moves the whole group of lines. Their best fit moves up by the same amount. The assumed water level stays fixed. This moves the orange dots, especially for the three sloping lines. The blue square is the v2 track after fusion.</p>
+<p>These are generated pixels with 1 px noise. Target labels group the six views for this geometry check. The free fit estimates the height of the observed point. A high result can also mean a height error in navigation.</p>
+<script>
+const cases = __RECORDED_CASES__;
+const el = id => document.getElementById(id);
+const dark='#153c50',green='#087760',orange='#cf5514',blue='#2460b0',grid='#c8dbdf';
+function draw(){
+  const state=cases[+el('bias').checked], angle=Number(el('angle').value)*Math.PI/180;
+  const cos=Math.cos(angle),sin=Math.sin(angle);
+  function xy([x,y,z=0]){
+    return [290+76*(cos*(y+2)+sin*x),436+76*(.35*(sin*(y+2)-cos*x)-.93675*z)]
+  }
+  function line([x,y],[u,v],color,w=1){
+    return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+color+'" stroke-width="'+w+'"/>'
+  }
+  function mark([x,y],color,r,shape='dot'){
+    if(shape==='dot')return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>'
+    return '<rect x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" fill="'+color+'" transform="rotate('+(shape==='fit'?45:0)+' '+x+' '+y+')"/>'
+  }
+  const label=([x,y],s,c=dark)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+c+'">'+s+'</text>';
+  const top=([x,y])=>[160+960*x,224-960*y];
+  let main='',inset='';
+  for(let j=-5;j<=1;j++)main+=line(xy([-1,j]),xy([1,j]),grid);
+  for(let j=-1;j<=1;j++)main+=line(xy([j,-5]),xy([j,1]),grid);
+  for(let j=0;j<=20;j+=5)inset+=line(top([-.11,j/100]),top([.11,j/100]),grid)+label([25,229-j*9.6],j);
+  for(let j=-10;j<=10;j+=5)inset+=line(top([j/100,-.02]),top([j/100,.20]),grid)+label([160+j*9.6,264],j);
+  inset+=label([160,285],'East (cm)')+label([32,16],'N (cm)');
+  state.rays.forEach(({c,h},i)=>{
+    main+=line(xy(c),xy(h),i<3?'#487d9a':'#8365ac',2)+mark(xy(c),dark,4)+mark(xy(h),orange,4);
+    inset+=mark(top(h),orange,4);
+  });
+  for(const [i,t] of [[1,'4–6'],[4,'7–9']]){
+    const [x,y]=xy(state.rays[i].c);
+    main+=label([x,y-21],'Views '+t);
+  }
+  main+=mark(xy(state.fit),green,6,'fit')+label([290,540],'Grid spacing 1 m');
+  inset+=line([150,224],[170,224],dark,2)+line([160,214],[160,234],dark,2);
+  inset+=mark(top(state.raw),blue,6,'plane')+mark(top(state.fit),green,4,'fit');
+  el('space').innerHTML=main;
+  el('top').innerHTML=inset;
+  const err=p=>(100*Math.hypot(p[0],p[1])).toFixed(2);
+  el('stats').innerHTML='<strong style="color:'+blue+'">■ V2 raycasting</strong>'+err(state.raw)+' cm horizontal error<strong style="color:'+green+'">◆ Free fit</strong>'+err(state.fit)+' cm horizontal error<br>Height '+(state.fit[2]*100).toFixed(2)+' cm';
+}
+el('bias').onchange=draw;
+el('angle').oninput=draw;
+draw();
+</script>
+</html>

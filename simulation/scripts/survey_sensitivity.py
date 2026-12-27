@@ -79,9 +79,37 @@ def create(src, out, f):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
+    p.add_argument("--budget", action="store_true")
     args = p.parse_args()
     if not args.root.resolve().is_relative_to((SIM / "logs").resolve()):
         p.error("use ignored logs")
+    if args.budget:
+        for pattern in ("dogleg", "overlap"):
+            src = args.root / "live/replays" / pattern
+            dest = args.root / "budget/replays" / (pattern + "35")
+            session = dest / "session"
+            session.mkdir(parents=True)
+            shutil.copyfile(src / "session/config.json", session / "config.json")
+            events = records_from_session(src / "session")
+            start = next(e["data"]["stamp_ns"] for e in events if e["kind"] == "frame")
+            last = max(
+                i
+                for i, e in enumerate(events)
+                if e["kind"] == "frame" and e["data"]["stamp_ns"] - start <= 35674000000
+            )
+            events = events[: last + 1]
+            (session / "measurements.jsonl").write_text("".join(map(line, events)))
+            frames = [e["data"] for e in events if e["kind"] == "frame"]
+            test = read(src / "evaluator.json")
+            retained = {d["id"] for frame in frames for d in frame["detections"]}
+            test.update(
+                frames=len(frames),
+                opportunities=len(retained),
+                labels={key: test["labels"][key] for key in retained},
+            )
+            write_json(dest / "evaluator.json", test)
+            write_json(dest / "faults.json", {"source": pattern, "budget_s": 35.674})
+        raise SystemExit
     for i, f in enumerate(variants()):
         create(
             args.root / "replays/rendered",
