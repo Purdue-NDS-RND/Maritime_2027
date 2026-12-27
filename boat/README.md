@@ -16,6 +16,15 @@ The local-file example below tests supplied-route execution; full simulator
 slalom acceptance is recorded in [Milestone 1](../docs/milestone1.md). See the
 [execution reference](../docs/boat_execution.md) for behavior and limits.
 
+## Surveyed simulator cards
+
+The [v3 trials](../REVISIONS.md#v3-survey-comparison) use the existing
+manual route interface and 0.5 m/s cards. The offline hull screen warns
+about an early turn and about the finish area. It has false alarms and
+cannot guarantee settling. Check the independent motion evaluation even
+when the controller reports completion. Stop and verify HOLD before
+disarming. The harsh-water Gate remains unresolved.
+
 ## Build and check
 
 From `boat/`:

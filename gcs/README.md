@@ -29,6 +29,17 @@ planner session. It does not restart the GCS, boat or simulator. Stop the
 preview with Ctrl+C. Use `npm test` and `npm run build` in this directory to
 check the frontend. Normal image startup remains `make -C gcs run` from the root.
 
+## Review a multi-view replay
+
+Import the method's report.json. Check survey ID, time, warnings and
+coverage before you edit points or assign course roles. Save and reload
+the course to retain its original track report. Keep the source session
+and decisions with it. A fitted height in details.json does not change
+the boat's horizontal reference. The [simulator comparison](../REVISIONS.md#v3-survey-comparison)
+uses assisted operator assignments after reconstruction. Unqualified
+surveys remain blocked at approval, Upload and Start. Keep manual maps
+and synthetic test entrypoints separate.
+
 ## Startup and session state
 
 From the repository root:

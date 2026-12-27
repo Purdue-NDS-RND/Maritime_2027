@@ -1085,3 +1085,45 @@ the app. No GCS importer, radio transport, flight control or boat routing was ch
 
 The core consumes identical config/state/frame contracts in each case. Gazebo/FCU/Arducam
 acquisition bridges remain replacements to implement and validate, not existing drivers.
+
+## Optional multi-view replay
+
+The processing default remains the water-plane projector and existing
+correlated tracker. The batch experiment accepts synthetic Iris sessions
+only. Use the [simulation environment](../simulation/docs/USING_THE_SIM.md#v3-multi-view-experiments)
+from the project root. Pick a new output directory for each single run.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 PYTHONPATH=.:boat:gcs/tests
+L=simulation/logs/v3
+uv run --no-project --python .venv/bin/python python simulation/scripts/survey_v3.py \
+  "$L/check-free" --session "$L/replays/001/session" --method free
+```
+
+The default for a single session is `raw`. The paired matrix runs all eight.
+The same input is used for the projection, association and fitting stages.
+
+| Method | Position | Association | Independent pose term |
+| --- | --- | --- | --- |
+| raw | V2 raycast | V2 | No |
+| sample | V2 raycast | V2 | Yes |
+| association | Raycast | Frame assignment | No |
+| plane | Raycast | Frame assignment | Yes |
+| ls | Perpendicular least squares | Frame assignment | Yes |
+| free | Robust 3D fit | Frame assignment | Yes |
+| hybrid | Robust fit with one 16 cm water prior | Frame assignment | Yes |
+| fallback | Hybrid, then plane for insufficient geometry only | Frame assignment | Yes |
+
+Read `bearings.json` with the original session, then the method directory.
+`decisions.json` gives each match, initiation or refusal. `details.json`
+lists retained detection IDs, geometry, fit, uncertainty and deferrals for
+the new assignment modes. A redundant view may still update the plane track.
+Only few_views, weak_geometry and ill_conditioned can trigger fallback.
+A failed range, residual or uncertainty check does not qualify. The 3D
+height is diagnostic. The compatible `report.json` carries horizontal
+coordinates at the configured plane and a survey ID ending in
+`/v3/<method>/<SHA256 of config.json followed by measurements.jsonl>`.
+The projection backend still describes the input raycast. Preserve the
+session and sidecars with the report. Only the evaluation step adds
+`operator.json`, scores and known-ID results. Never use them as estimator
+inputs. See [results and limitations](../REVISIONS.md#v3-survey-comparison).

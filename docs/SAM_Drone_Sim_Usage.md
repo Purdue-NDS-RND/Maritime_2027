@@ -11,6 +11,16 @@ The two-strip flight records RGB tag corners and local MAVLink messages. The
 older live raycast exercise uses camera timestamps and simulator poses to
 generate pixels. Neither path establishes floating-buoy detector accuracy.
 
+## Additional survey patterns
+
+Use the [isolated recording commands](../simulation/docs/USING_THE_SIM.md#new-recordings)
+for `control`, `dogleg` and `overlap`. Use overlap for the next fixed-course
+simulation. Its four long legs run east and west from E +4 to −76 m at
+N +1, −18, −10 and −2 m, with short connecting legs and a return to the
+origin. Command 4.5 m above the local origin. Keep each flight separate
+and verify LAND and disarm. Check edge coverage before using a map.
+The separate coloured shapes test only checks reference pixels.
+
 ## Quick start
 
 **Run both commands to see the simulation.** `make drone-run` starts it in the

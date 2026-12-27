@@ -1,6 +1,6 @@
 # Maritime sensing and perception: working context
 
-Last updated: 2026-11-08. Owner: Samuel Yoon, Sensing and Perception Lead.
+Last updated: 2026-12-27. Owner: Samuel Yoon, Sensing and Perception Lead.
 Status: the portable pixel/state-to-GPS core, deterministic synthetic survey and observed
 camera/MAVROS source bindings are implemented on `feature/cv-raycast`. The user's actual
 Jetson/ROS camera/FCU bag is verified recording evidence. Full raw-source normalization,
@@ -13,6 +13,16 @@ optional ENU distance adjustment and GCS review-only enforcement. The replay
 profile uses assumed calibration flights. Keep it out of hardware processing.
 Use the [current guide](README.md#survey-integrity-and-optional-distance-fit)
 for input and evidence requirements.
+
+## V3 simulation scope
+
+Keep plane projection as the default. The [optional offline modes](README.md#optional-multi-view-replay)
+retain world bearings after the same input checks. Only the evaluator and
+mock operator can use labels. The largest coverage gain came from modelling
+sample pose uncertainty. Another pass helped near the boundary. These are
+Iris tests with tags and generated pixels. Physical GNSS covariance, clock
+alignment, the reference pixel and buoy motion still need independent
+measurement. See [evidence](../REVISIONS.md#v3-survey-comparison).
 
 ## Read this first
 

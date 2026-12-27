@@ -417,3 +417,163 @@ survey_python simulation/scripts/evaluate_run.py --recording "$D/physics.jsonl.g
   --footprint "$D/hull-footprint.json" --course "$D/evaluation-course.json" \
   --output "$D/evaluation.json" --start-s 60.899 --end-s 131.882
 ```
+
+## V3 multi-view experiments
+
+Start in the project root. Use the environment, tests and images in
+[paired survey validation](#paired-survey-validation). Stop before setting L.
+Run on an idle simulator host. The commands use the recordings from
+[the comparison](../../REVISIONS.md#v3-survey-comparison). Choose a fresh
+output path. No command here targets a physical vehicle.
+
+```bash
+set -e
+export OPENBLAS_NUM_THREADS=1 PYTHONPATH=.:boat:gcs/tests
+survey_python() { uv run --no-project --python .venv/bin/python python "$@"; }
+L=simulation/logs/v3-repeat
+mkdir "$L"
+BASE=$(mktemp -d)
+git archive c47e8d75497a19e6649431025b54a4ab4b7c0f8a | tar -x -C "$BASE"
+R=simulation/logs/drone-sitl/20261225T175025Z-lABzjZ
+DOG=simulation/logs/drone-sitl/20261227T054704Z-gShJWe
+OVER=simulation/logs/drone-sitl/20261227T060137Z-L5WvWA
+survey_python simulation/scripts/survey_matrix.py "$L/replays" --baseline "$BASE" --recording "$R" --workers 3
+survey_python simulation/scripts/survey_reference.py "$R" "$L/replays/rendered/session" > "$L/pixels.json"
+survey_python simulation/scripts/survey_compare.py "$L" --plan all ideal > "$L/compare.log"
+survey_python simulation/scripts/survey_v3.py "$L" --workers 2
+survey_python simulation/scripts/survey_routes.py "$L/extra"
+survey_python simulation/scripts/survey_routes.py "$L/area" --extended
+survey_python simulation/scripts/survey_v3.py "$L/live" --dogleg "$DOG" --overlap "$OVER"
+survey_python simulation/scripts/survey_sensitivity.py "$L"
+survey_python simulation/scripts/survey_sensitivity.py "$L" --budget
+for part in extra area sensitivity budget; do
+  survey_python simulation/scripts/survey_v3.py "$L/$part" --workers 2
+done
+# Freeze all choices before opening the final layout.
+survey_python simulation/scripts/survey_routes.py "$L/final" --final
+survey_python simulation/scripts/survey_v3.py "$L/final"
+survey_python simulation/scripts/survey_summary.py "$L"
+survey_python simulation/scripts/survey_summary.py "$L" --distance
+```
+
+The numbered control is **raw**. The historical matrix name **baseline**
+omits the v2 simulation profile. To compare track lists directly to the
+archived, profiled interpreter, run the following in the same shell.
+
+```bash
+PYTHONPATH="$BASE/drone:$BASE/simulation/scripts:$PYTHONPATH" survey_python - "$L" "$BASE" <<'PY'
+import sys,json,shutil
+from pathlib import Path
+from survey_matrix import run_core
+root,base=map(Path,sys.argv[1:])
+for name in ('001','024','028','rendered','dogleg','overlap'):
+    directory=root/'live' if name in ('dogleg','overlap') else root
+    d=root/'independent'/name
+    shutil.copytree(directory/'replays'/name/'session',d/'session')
+    run_core((d,'raw'))
+    assert Path(json.loads((d/'raw/performance.json').read_text())['core']).is_relative_to(base.resolve())
+    assert json.loads((d/'raw/report.json').read_text())['tracks']==json.loads((directory/'results'/name/'raw/report.json').read_text())['tracks']
+    print(name,'archived v2 identical',flush=True)
+PY
+```
+
+### New recordings
+
+For a new recording follow the dedicated Iris flight block above. Change
+the log destinations to the fresh directory and copy the current
+`simulation/drone/survey_strips.py` under an unused name in the shared
+`logs/drone-sitl` volume. For each run start a fresh stack, check the
+camera, then run one command below from `simulation/` before drone-down.
+Supply the resulting directory as R, DOG or OVER. Re-mark the manual pixels
+for a new control. Never reuse a recording directory for a second flight.
+
+```bash
+docker compose -f drone/compose.yaml exec -T drone python3 /sim/flight.py --pattern control
+docker compose -f drone/compose.yaml exec -T drone python3 /sim/v3-flight.py --pattern dogleg
+docker compose -f drone/compose.yaml exec -T drone python3 /sim/v3-overlap.py --pattern overlap
+```
+
+Keep the complete camera info and check for `landed, disarmed`. If arming
+fails, inspect the pre-arm messages and vehicle state. Never skip checks.
+The two new patterns wait for at least 35 seconds of FCU uptime. They use
+ordinary GUIDED position targets. Only the generated paths prescribe speed.
+
+The separate shape test has no FCU. Run from the repository root. It needs
+the drone image. Inspect the frame and check visual marks before scoring.
+
+```bash
+survey_python simulation/drone/shape_fixture.py "$L/shape"
+docker run --rm --network none --cpus 1.5 --user "$(id -u):$(id -g)" -v "$PWD/$L/shape:/sim" -e GZ_PARTITION=v3_hemisphere -e LP_NUM_THREADS=1 -e LIBGL_ALWAYS_SOFTWARE=1 -e HOME=/tmp -e PYTHONPATH=/opt/drone --entrypoint bash maritime-drone-sitl:latest -ec 'gz sdf -k fixture.sdf; gz sim -s -r --headless-rendering fixture.sdf > gazebo.log 2>&1 & sim=$!; trap "kill $sim" EXIT; python3 -c "from camera_check import frames,cv2; from itertools import islice; stamp,rgb=next(islice(frames(60),5,None)); print(stamp,rgb.shape); assert cv2.imwrite(\"view.png\",rgb[:,:,::-1])"'
+survey_python simulation/scripts/survey_shapes.py "$L/shape/view.png" > "$L/shape/score.json"
+```
+
+### Boat checks
+
+The departure screen uses the existing independent collision envelope. Use
+the same hull revision for a repeat. If the original file is unavailable,
+first run the raw Slalom card below and use its extracted hull. The screen
+is advisory. It never edits an approved route. The distance run uses the
+saved hybrid report and the separately confirmed sheet.
+
+```bash
+H=simulation/logs/v2/motion/seed45-004-raw-slalom/hull-footprint.json
+survey_python simulation/scripts/survey_departure.py "$L" "$H"
+survey_python simulation/scripts/survey_departure.py "$L" "$H" --screen-existing
+survey_python simulation/scripts/survey_departure.py "$L" "$H" --overlap
+survey_python simulation/scripts/survey_departure.py "$L" "$H" --adjusted-overlap
+```
+
+Use the isolated runner only. Confirm the ports are free and check each
+report before continuing. The source for the first three runs and 18309
+was the retained v2 card. For a fresh replay the same unedited cards are
+also produced by survey_compare under L. Live starts use the current fix.
+The last argument is a wall-time Stop limit for the rough-water diagnostic.
+Expect some refusals or failures. Leave them in the results.
+
+```bash
+run_survey_card() {
+  local port=$1 base=$2 layout=$3 card=$4 suffix=$5 water=$6
+  shift 6
+  survey_python simulation/scripts/survey_runner.py execute --parallel-isolated \
+    --streamrate 10 --port "$port" --scenario "$base/$layout/scenario.json" \
+    --case "$base/$layout/$card" --output "$L/motion/$layout-$card$suffix" \
+    --water "$water" --synthetic-fixture "$@" > "$L/$port.log" 2>&1
+}
+V2=simulation/logs/v2
+run_survey_card 18300 "$V2" seed45 004-raw-slalom '' calm --manual-start
+run_survey_card 18301 "$V2" seed93 013-adjusted-gate '' harsh --manual-start
+run_survey_card 18302 "$V2" seed93 013-adjusted-gate -live harsh --interrupt-after-s 215
+run_survey_card 18303 "$L" built-in rendered-fallback-gate '' calm --manual-start
+run_survey_card 18304 "$L" seed45 finish3-slalom '' calm --manual-start
+run_survey_card 18305 "$L" seed45 finish3-slalom -repeat calm --manual-start
+run_survey_card 18306 "$L" built-in 001-fallback-channel '' normal --manual-start --spawn-at-start
+run_survey_card 18307 "$L" seed45 004-fallback-slalom '' calm --manual-start
+run_survey_card 18308 "$L" seed93 finish6-gate -live harsh --interrupt-after-s 175
+run_survey_card 18309 "$V2" seed45 004-raw-slalom -retry calm --manual-start
+run_survey_card 18310 "$L" built-in overlap-raw-gate '' calm --manual-start
+run_survey_card 18311 "$L" built-in overlap-plane-gate '' calm --manual-start
+run_survey_card 18312 "$L" built-in overlap-hybrid-gate '' calm --manual-start
+run_survey_card 18313 "$L" built-in overlap-adjusted-gate '' calm --manual-start
+run_survey_card 18314 "$V2" seed93 013-adjusted-gate -live-retry harsh --interrupt-after-s 200
+survey_python simulation/scripts/survey_summary.py "$L" --motion
+MPLCONFIGDIR=/tmp/v3-plot uv run --no-project --python /usr/bin/python3 python simulation/scripts/survey_figures.py "$L"
+```
+
+The plot command uses a host Python with Matplotlib 3.10.8 and NumPy.
+It writes rays.png, flights.png, clearance.png and the offline target-2.html.
+Rotate the view and switch the height error on and off. CSVs, raw sessions,
+per-method reports, decisions, full bearings, adjustment receipts and
+physics logs stay in the output directory. Only summary tables go in Git.
+
+For the recorded 18314 retry the runner exited after disarm and contact
+verification, before writing a report. Re-score only that saved interval
+using the exact start and end in session.json. Any other run needs its
+own timestamps. The summary records the interruption from the Stop and
+rejected restart receipts separately from the evaluator outcome.
+
+```bash
+L=simulation/logs/v3
+D="$L/motion/seed93-013-adjusted-gate-live-retry"
+survey_python simulation/scripts/evaluate_run.py --recording "$D/physics.jsonl.gz" --footprint "$D/hull-footprint.json" --course "$D/evaluation-course.json" --start-s 49.045 --end-s 167.503 --output "$D/evaluation.json"
+survey_python simulation/scripts/survey_summary.py "$L" --motion
+```

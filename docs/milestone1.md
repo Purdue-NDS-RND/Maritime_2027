@@ -9,6 +9,14 @@ This establishes simulator acceptance; physical-boat performance is unverified.
 See [recorded results](#recorded-simulator-results) below and
 [boat execution](boat_execution.md) for interfaces and fault behavior.
 
+The [v3 follow-up](../REVISIONS.md#v3-survey-comparison) evaluated 168
+paired inputs. Overlapping Iris strips recovered 23/23 with revised
+raycasting and both robust fits. The unchanged Slalom exit failed twice
+on different maps. A different finish passed two repeats. Harsh-water
+Gate settling still failed. Seven passes in 15 attempts include no
+refusals, interruptions or inconclusive runs. These simulator trials
+leave the original milestone and field restrictions unchanged.
+
 The [later paired survey trials](../REVISIONS.md#v2-validation) used 0.5 m/s,
 different cards and a separate Iris flight. Both rendered Gate maps passed
 in calm water. The seed 45 Slalom exit reversal persisted with ideal, baseline,

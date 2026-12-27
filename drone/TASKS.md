@@ -1,10 +1,18 @@
 # Sensing and perception tasks
 
-Last updated: 2026-11-08. Status: portable processing and observed hardware source bindings
+Last updated: 2026-12-27. Status: portable processing and observed hardware source bindings
 are implemented; the user's real Jetson/ROS recording is verified. Full raw-source
 normalization, Docker deployment, sustained runtime and physical acceptance remain open.
 Owners below identify responsibility areas, not assigned teammates. Numerical acceptance
 limits must be set with boat/GCS owners before declaring deployment readiness.
+
+## V3 simulation evidence
+
+SP-11, SP-21, SP-38 and SP-42 have additional paired tests for pose
+uncertainty, bearing association, geometry and held-out layouts. SP-43
+includes a reversible distance check against boat clearance. SP-22 to
+SP-25 still require qualified field evidence. Keep the [offline results](../REVISIONS.md#v3-survey-comparison)
+separate from hardware acceptance.
 
 ## V2 simulation evidence
 

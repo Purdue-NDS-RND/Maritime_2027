@@ -1,5 +1,375 @@
 # Maritime 2027 | Raycasting and competition readiness
 
+## V3 survey comparison
+
+**Keep the current water-plane method as the default. Keep all unqualified
+maps review-only.** Test a separate uncertainty for each pose sample next.
+Keep the existing tracker for that test. The new assignment retained too
+much clutter. Use the free fit to inspect height and to check maps when the
+height datum is suspect. Use the soft water constraint only for a stable
+point close to a measured surface. It can bias a high point.
+
+For the next fixed-course simulation, use the overlapping strips at a
+commanded 4.5 m. Fly past both ends. Check the edge targets before stopping.
+This is a candidate for a repeat, with one RGB flight per pattern. The
+generated gate-strip trials do not validate a full flight on another layout.
+No field deployment or hardware accuracy follows from these tests.
+
+### Reading the evidence
+
+The v3 start and archived v2 comparison are both
+`c47e8d75497a19e6649431025b54a4ab4b7c0f8a`. On 27 December 2026 the live
+v2 head matched this commit and v3 was absent. The clean checkout was used
+for `feature/cv-raycast-v3`. The baseline tar is outside the tree at
+`../v2-c47e8d7.tar`, SHA256
+`9c70bb6535879ad6cf830c7dde05771f2e96278cd4fb6fcffc81fe432e446f9f`.
+The [commands](simulation/docs/USING_THE_SIM.md#v3-multi-view-experiments)
+include a direct replay with the archived interpreter. Track lists matched
+exactly for 001, 024, 028 and the three recorded flights. All 68 original
+matrix controls also matched the separate v2 raw run. The matrix variant
+called baseline omits the profile. Use **raw** for this comparison.
+
+- [Compact scores](docs/survey-v3-compact.csv) give recovered counts and
+  horizontal p95 in cm. The p95 is the 95th percentile. About 95 percent of
+  scored errors are at or below it. A missing score is unknown.
+- [Inputs and known-ID diagnostics](docs/survey-v3-cases.csv) give seeds,
+  duration, fault boundary and correlations, settings, full and common-set
+  p95 in metres. [Automatic results](docs/survey-v3-experiments.csv) have
+  168 inputs × 8 methods. Join on case. Use text for leading zeros.
+  The full error uses unique, confirmed, uncontaminated matches. Read
+  final_m_n against targets, including unseen objects. Missing counts
+  objects with no surviving match. Duplicates and merges can also remove
+  an object from the scored set. Switches include retired tracks.
+  same_n, same_p95 and raw_same_p95 use the intersection with raw for
+  **that row**. The denominators can differ across methods.
+- Counts of projected detections include clutter. Useful pairs and weak
+  geometry use grouped valid rays before bounded selection. Weak excludes
+  unseen targets. Fallback counts unique points that actually used the plane.
+  Height error uses absolute vertical error at the observed feature.
+  Residual statistics cover retained fitted views. East and north are signed
+  mean errors. Pair errors compare reconstructed distances to independent
+  simulator truth. Withheld excludes available gate pairs 2–3 and 4–5.
+  [Distance trials](docs/survey-v3-distance.csv) separately score 80
+  assisted fits. [Motion](docs/survey-v3-motion.csv) separates planning,
+  operations, vehicle state and independent physics. Original [v2
+  motion](docs/survey-motion.csv) retains the separate ideal controls.
+- Local evidence is under `simulation/logs/v3/`. Use the source column
+  as subdirectory except for matrix, which uses the root. Inspect
+  `replays/<case>/session`, `results/<case>/bearings.json`, known.json,
+  maps.json, method directories and `motion/<run>/`. Reports keep the
+  original observations traceable by ID and input digest. See the
+  [mode guide](drone/README.md#optional-multi-view-replay). The original
+  tests and logs under `simulation/logs/v2/` are unchanged.
+
+### Why height matters
+
+A bearing points from the camera to a feature. A ray follows that direction.
+Raycasting stops each ray at the assumed water level. The tracker combines
+the east and north positions. A free fit finds one point near all rays.
+The residual is the shortest distance from that point to a ray. The
+baseline is the distance between camera positions. Parallax is the change
+in bearing. A small change makes height hard to measure.
+
+In 001, target 2 appears in images 4–9, counted from one. The angles from
+straight down are 4.96°, 2.90°, 5.15°, 40.97°, 40.94° and 41.10°.
+The widest baseline is 4.063 m. The largest parallax is 39.038°.
+Raise all camera positions 20 cm. Every line moves up 20 cm. Moving the
+fit up by the same amount leaves every residual unchanged. Its horizontal
+error stays at 0.085 cm. Its height moves from −0.238 to +19.762 cm.
+The assumed plane stays fixed. The oblique rays move farther across that
+plane. V2 error changes from 0.417 to 0.891 cm. With 5 cm independent
+height jitter in 022, there is no common translation. The fit has 0.163 cm
+horizontal error and +3.03 cm height. V2 has 0.930 cm horizontal error.
+The random draws for other noise also change in 022. The local files
+`rays.png` and `target-2.html` use the recorded 000 and 001 measurements.
+
+The [geometry diagnostic](docs/uncertainty_tracking.md#multi-view-simulation-model)
+groups by evaluator ID only after all maps are complete. It uses every ray,
+at least three observations, a pair with ≥1 m and ≥5°, positive ranges and
+a condition check. It uses the same calibrated, time-interpolated poses.
+
+| Known-ID check | Free LS / 23 | V2 / 23 | Common / 23 | LS vs V2 p95 on common points, cm |
+| --- | ---: | ---: | ---: | ---: |
+| 001, +20 cm | 15 | 23 | 15 | 1.14 vs 2.09 |
+| Original RGB | 22 | 19 | 19 | 19.69 vs 25.10 |
+| 028, +1° yaw | 15 | 23 | 15 | 7.69 vs 1.49 |
+
+The other eight baselines in 001 reach only 0.70 m. On RGB target 2 alone,
+V2 wins 3.20 to 8.75 cm. A heading error turns each ray around a different
+centre. Errors grow with horizontal range and the lines no longer meet.
+A 1° error at 4 m moves a hit about 7 cm. The plane tracker can give more
+weight to close views. The robust fit still scored 6.35 cm on 15/23 in 028.
+
+### Automatic association and flight time
+
+Each cell shows unique targets out of 23 and p95 in cm, before adjustment.
+The columns use the same input streams for every row. No method gets a
+target label or a fault setting. The RGB front end uses printed markers
+1–23 to select quadrilaterals and intersects their diagonals. It strips
+identity before association. This is a tag fixture. Decoded IDs are used
+separately for scoring and simulated operator assignments after estimation.
+
+| Method | 001 | 024, 12 cm GNSS | Original RGB | Dogleg RGB | Overlap RGB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| V2 raw | 23 / 1.95 | 1 / 19.75 | 19 / 25.10 | 16 / 11.28 | 20 / 14.66 |
+| Sample uncertainty only | 23 / 1.99 | 18 / 15.82 | 22 / 18.94 | 21 / 9.69 | 23 / 10.83 |
+| New assignment only | 23 / 1.95 | 9 / 16.22 | 21 / 24.61 | 21 / 11.07 | 23 / 17.39 |
+| Revised plane, both | 23 / 1.99 | 19 / 15.80 | 22 / 18.94 | 21 / 9.58 | 23 / 10.83 |
+| Bounded LS | 15 / 1.14 | 15 / 10.64 | 22 / 19.63 | 21 / 8.11 | 23 / 10.93 |
+| Robust free | 15 / 1.08 | 15 / 12.11 | 22 / 19.57 | 21 / 8.04 | 23 / 10.93 |
+| Hybrid | 15 / 2.02 | 15 / 11.44 | 22 / 19.45 | 21 / 7.72 | 23 / 11.00 |
+| Hybrid with plane fallback | 23 / 2.06 | 19 / 12.95 | 22 / 19.45 | 21 / 7.72 | 23 / 11.00 |
+
+On the same 20 overlap targets, revised plane, free and hybrid scored
+10.86, 10.94 and 11.02 cm against 14.66 cm raw. On the original 19 they
+scored 19.01, 19.63 and 19.50 against 25.10 cm. Dogleg favoured the hybrid
+on the same 16 by 3.43 cm, but it left two targets unresolved. Fallback
+added eight in 001 and none on these complete recordings. No bearing EKF
+was adopted. The historic geometry gates in f090e69 and bearing filter in
+3c7da98 motivated separation and angle checks. The bounded batch already
+uses each retained bearing once per solve. A recursive update would need
+fresh views after initialization and independent validation.
+
+| Recording under simulation/logs/drone-sitl | s | Navigation m | Frames | Seen / 23 | Pairs | Weak | Widest m / ° |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 20261225T175025Z-lABzjZ | 35.674 | 193.6 | 182 | 23 | 1463 | 1 | 19.19 / 122.1 |
+| Dogleg 20261227T054704Z-gShJWe | 58.134 | 283.3 | 297 | 22 | 6312 | 1 | 18.14 / 120.7 |
+| Overlap 20261227T060137Z-L5WvWA | 65.154 | 366.6 | 332 | 23 | 4349 | 0 | 18.81 / 120.2 |
+
+Time spans sampled images. Navigation distance sums reported 3D positions,
+including noise. All recorded frames reached replay. This does not measure
+loss before recording. The original saved PNGs for positive detections.
+Both new flights saved all sampled frames. All landed and disarmed. The
+first dogleg arm was refused during accelerometer and GPS initialization.
+The retry used normal checks. Overlap added 29.48 s and dogleg 22.46 s.
+At the original time limit the revised plane recovered 22/23 at 10.86 cm
+on overlap and 21/23 at 10.36 cm on dogleg. These prefixes exclude the
+remaining flight and landing. Only the full overlap recovered all targets.
+
+Generated pixels isolate geometry. In a 20 m strip (route000–004, seed 7)
+straight, parallel and cross each covered 4/23. Free p95 was 1.45, 0.72
+and 0.57 cm in 11, 25 and 25.4 s. At 20 s the fixed and observation-led
+revisits both gave 4/23 and 1.59 cm. The latter used only the first 11 s
+to aim the last leg. Neither adds coverage here. The generated sweeps use
+4.5–5.5 m, 0.6 or 2 m/s, 2–8 m spacing, 0.2–1 s sampling and 1 or 2.5 s
+ramps. At 15° only two strip targets had useful geometry. At 30° and 45°
+four did. Scripted 048 and 050 gave 6 and 11 known fits, against 15 at the
+original down cosine 0.25. Full generated overlap at 4.5 m, 2 m/s, 1 s
+sampling and 45° or 75° gave 23/23, revised plane 1.21 cm over 184 s.
+Matrix 052–061 flies a synthetic 5 m radius turn with changing yaw.
+The original scripted viewpoints are idealized regression poses.
+Continuous routes use area bounds and card headings. Only the three RGB
+rows used actual Iris and ArduCopter SITL.
+
+### Calibration, uncertainty and failure modes
+
+Full 1280 × 960 RGB, unscaled, no crop, zero distortion, identity
+rectification. Camera info and the saved Iris model give fx 369.504172,
+fy 439.838964 and principal point (640, 480) in pixels. The mount is
+(0, 0, −0.11) m in body FLU. SITL LOCAL_POSITION_NED and ATTITUDE at
+matching boot times supply the body reference. Convert to ENU and FLU
+and interpolate to the recorded image stamp. Use the fixed simulation
+origin and z = 0 ground proxy. The rendered profile assumes a common time
+base with 20 ms independent and 10 ms shared uncertainty. The affine
+mapping, antenna offset, shutter delay and water datum on hardware remain
+unverified. No simulated model pose feeds the RGB estimator.
+
+Shared covariance comes from 128 mock flights, seed 8123, with scales
+(0.27, 0.27, 0.14) m and (0.006, 0.006, 0.009) rad. The separate sample
+model uses the sample standard deviations of 512 mock draws, seed 3027,
+with scales (0.09, 0.09, 0.05) m and (0.003, 0.003, 0.004) rad.
+These are assumptions fixed independently of the trials. The archived
+scripted generator supplies pixel standard deviations max(0.5, noise)
+for the v2 comparison. Thus that control includes a matched pixel-noise
+model. Continuous trials use 1 px even in the mixed 4 px case. No other
+fault label is supplied to select weights. Cases default to seed 0 for
+generated noise. Zero in a recording row means no extra random draw.
+Seed 901 is for RGB perturbations. Fields ending in m, s, ms, deg, px
+and rad_s use metres, seconds, milliseconds, degrees, pixels and radians
+per second. Standard deviations are per component. Faults are applied
+before estimation. Unmodified physical references stay with the evaluator.
+
+- Varying sample position differs from translating the survey. In 024,
+  revised plane matched 19/23 with four switches. The sample model alone
+  matched 18. In 025 a common 0.50 m east error left every method near
+  51 cm p95. An east ramp to 0.50 m in 026 left revised plane at 47.39 cm
+  (23/23). Its predicted gate midpoint offset was 0.496 m in 025,
+  0.004 m for equal boat and drone shifts in 065, and 0.706 m with the
+  opposite boat shift and oscillation in 066. This is a point proxy at the
+  specified delay, separate from measured near-passage distances below.
+- Cases 016–023 and 001 cover constant vertical errors of both signs,
+  independent jitter, height drift and an assumed plane change. The
+  known-ID free solution survives a common vertical shift. Automatic
+  association still uses plane positions. At ±0.5 m only 11/23 free
+  solutions survived. Moving the physical reference up or down 20 cm
+  in route050–051 also changes the image. At +25 cm in route049 free
+  estimated heights of 24.1–25.5 cm (4/23), with 0.70 cm horizontal p95.
+  None cleared the conservative significance flag. Leaning the feature
+  12 cm east gave 12.39 cm horizontal error against the base (route056,
+  4/23). A fixed high point can still be the wrong point for the boat.
+- Roll 027 and pitch route009, each +1°, gave free p95 10.12 and 10.05 cm
+  (15/23). Independent 0.5° rotations gave 8.82 cm (route010, 15/23).
+  Rate noise in 043 changes time uncertainty propagation. This case
+  holds the attitude solution fixed. The scripted 40 ms shift and 15 ms jitter
+  in 041–042 lost all solutions at the timestamp checks. RGB replay
+  buffers poses for interpolation. Free p95 changed from 19.57 cm (22/23)
+  to 9.15 cm (22/23) at −20 ms exposure and 73.59 cm (21/23) at +50 ms.
+  Opposite pose shifts produced the same effect. This motivates clock
+  measurement. Do not tune the offset to the targets. Cases 035–040
+  test losses, reordering, stale data, reconnects and origin resets.
+  Only pre-reset observations survive the latter two.
+- A close pair in 044 retained 23/23 on revised plane. Clutter in 034
+  left 18/23, 14 false tracks and 54 capacity refusals. Sample-only
+  retained 23/23. Assignment without sample uncertainty merged tracks
+  in route007 and route020. The mixed cases 062–064 cost the revised
+  plane 2, 1 and 3 unique targets relative to raw. A smaller p95 on
+  survivors cannot justify those omissions. Sinusoidal east motion
+  (1.3 rad/s, phase zero at survey end) in 045–046 raised free p95
+  to 19.08 and 47.95 cm (15/23). The static-point model cannot predict
+  future tether motion.
+- On the same seven tag observations, visual marks, box and diagonal
+  centres gave 22.57, 22.89 and 22.63 cm p95. The separate Gazebo shape
+  fixture used five static 0.24 m radius spheres half hidden by a level
+  opaque plane, including two red centres 0.70 m apart. On one stationary
+  view the visual, box and near-arc mask estimates gave 0.84, 5.48 and
+  1.09 cm p95 (5/5). See `pixels.json` and `shape/{view.png,score.json}`.
+  There was no trained buoy detector in this test, glare model, moving
+  rendered float, wave-driven target physics or independent human study.
+- Nominal 95% ellipses included 1976/1982 scored raw positions, 2445/2445
+  sample, 2412/2412 revised plane and 1817/1817 free. On overlap revised
+  plane's median major radius was 70.45 cm, against median error 8.20 cm.
+  The ellipses are conservative on this mix. The rows share inputs and
+  cannot establish field coverage. For overlap free, projection took
+  8.07 CPU seconds of 8.93 total, frame association p95 was 7.80 ms,
+  worker peak 118520 KiB. Timing excludes file I/O after processing,
+  detection and transport. The batch encodes one final report. Worker
+  peaks include previous methods. These costs apply only to the replay host.
+
+### Held-out results and distance adjustment
+
+With frozen weights on scripted layouts 72 and 93, each with four trials,
+raw recovered 92/92 on each, mean run p95 2.16 and 1.76 cm. Revised
+plane also recovered 92/92 at 1.83 and 1.51 cm. Free recovered 54/92
+and 68/92 at 1.33 and 1.04 cm. The new final layout 117 used seeds
+19, 61 and 97 with 8 cm independent GNSS noise, +10 cm common height,
++0.5° yaw and 1 px noise. It was kept out of tuning. Use test000–002 for
+individual trials. Plane run p95 ranged from 7.00 to 11.60 cm, raw from
+11.38 to 21.49 cm. The differences below average each run's paired p95
+minus raw on the same targets. Negative means lower error.
+
+| Layout 117 | Unique / 69 | Mean run p95 cm | Common / 69 | Paired change cm |
+| --- | ---: | ---: | ---: | ---: |
+| Raw | 19 | 15.57 | 19 | 0 |
+| Sample only | 69 | 9.46 | 19 | −7.16 |
+| Assignment only | 46 | 12.32 | 17 | −1.98 |
+| Revised plane | 69 | 9.46 | 19 | −7.16 |
+| LS | 42 | 9.73 | 12 | −6.57 |
+| Free | 42 | 9.96 | 12 | −6.69 |
+| Hybrid | 42 | 9.66 | 12 | −7.32 |
+| Fallback | 69 | 10.11 | 19 | −6.99 |
+
+The optional sheet uses two simulated 4 m centre distances with assumed
+2 cm uncertainty. The reversible receipts under `distance/` preserve GPS
+and report identity. Raw 001 improved from 1.95 to 1.82 cm (23/23) and
+withheld pairs from 2.27 to 2.13 cm (251). Raw 000 withheld pairs
+worsened slightly. The common shift remained. Bad correspondence 047 was
+refused. In moving 046 the hybrid still had 45.64 cm p95 after adjustment
+(15/23). On overlap hybrid, position improved from 11.00 to 8.40 cm
+(23/23), all pairs from 11.23 to 9.27 cm (253), and withheld pairs from
+11.24 to 9.31 cm (251). Gate clearance did not improve. Keep it off by
+default.
+
+### Boat evidence
+
+The simulator used the real GCS import, assisted review, edits, save and
+reload, plan, approval, Upload, readback and Start paths. Operator fixtures
+supply roles and props separately. The field block remains at approval,
+Upload and Start. A 5 m route at 1 m/s passes a mocked 10 s age check at
+Upload and expires six seconds later in the GCS regression. No live field
+exception was added. The synthetic harness uses a private mounted fixture.
+Flights and boat runs have separate clocks. The motion table adds an
+**assumed** 60 s review to the oldest age and measured time to final
+passage. This gives about 124 s on overlap. The live delay was not measured.
+
+All 15 attempts use the existing 0.5 m/s cards and controller. Seven passed,
+two completed and failed physics, one was inconclusive, one failed planning,
+one was refused at Upload and three live starts were interrupted with failed
+settling. No scored contact or wrong-side event was recorded. Require
+0.25 m minimum whole-hull clearance, ordered passages, correct side and
+five seconds within 1 m at ≤0.2 m/s. No reversal is a simulator acceptance
+criterion pending judges' guidance. The independent evaluator is unchanged.
+Pre-run hull heave ranges were 0.000042, 0.155 and 0.504 m for calm, normal
+and harsh water. Harsh roll range was 0.205 rad. The red marker's height
+range stayed zero. Motion of the boat does not prove buoy motion.
+
+- **Gate and Channel.** Calm overlap raw lacked the green Gate landmark.
+  No route was executed. Revised plane, hybrid and adjusted hybrid each
+  passed in 39.90, 40.04 and 40.81 s. Clearances were 1.29362, 1.29356
+  and 1.29353 m. The nearest centre-to-gate-centre distances from five
+  seconds before to four seconds after stern clearance were about 1.2 cm.
+  Original RGB fallback Gate passed at 1.294 m. Generated 001 fallback
+  Channel passed all three sections in normal water at 4.172 m.
+- **Seed 45 Slalom, calm.** The first raw run lost heartbeat evidence
+  and failed post-run disarm verification. Keep it inconclusive. On retry
+  the stern crossed back 6.67 cm during the exit turn despite forward
+  progress. Fallback crossed back 5.38 cm. Both cleared obstacles by
+  0.738 m and settled. Both failed. Changing the finish to (−1.25, −58) m
+  and regenerating the plan gave two passes in 149.86 and 152.32 s at
+  0.73837 and 0.73841 m. This is a repeatable route example, with a
+  different approach and finish. It does not fix arbitrary exits.
+- The offline screen encloses the collision prism for all attitudes
+  (radius 0.767 m). It checks the crossing leg, all later segment ends,
+  a 0.75 m early turn allowance and the entire 1 m settling disk. The
+  original turn margin was −1.196 m. A 27-way grid varied lateral offset
+  by ±0.3 m, heading by ±15° and straight departure from 1.6 to 2.5 m.
+  On the original card 22 passed validation and screening offline.
+  (−4, −57) also planned. (1.5, −57) failed the finish check. The screen
+  also flagged both successful edited runs. Keep it advisory. It assumes
+  straight travel through the crossing and cannot bound drift.
+- **Seed 93 Gate, harsh.** Manual start moved over 1 m and Upload refused
+  a route with 0.216 m buffer shortfall. A live start lost heartbeat,
+  reached 0.506 m minimum clearance and failed settling. The live retry
+  confirmed Stop at the 200 s wall limit, rejected restart and disarmed.
+  Its runner terminated during scoring (143). Replaying the saved interval
+  offline with the same evaluator and contact proof gave 118459 samples,
+  0.309 m minimum clearance and a final error of 3.75 m. The earlier
+  0.137 m minimum did not repeat. A secondary finish at (−12, 7) m also
+  required Stop at 175 s, with reversal, 0.602 m clearance and 10.31 m
+  finish error. No controller change or relaxed threshold. Still open.
+
+### Verification and provenance
+
+Before and after logs are under `simulation/logs/v3/`. Drone tests went
+from 262 to 268 passes. Host simulation went from 97 to 101 passes with
+one NVIDIA-only skip each. The combined repeat passed 369 with that same
+skip. Docker contact recording passed separately. Boat validation passed
+25 checks and the container suite passed 70, with overlap. Simulation
+validate and drone-validate passed. Frontend passed 44 tests, render checks
+and build before and after. GCS baseline had early stalled or timed-out
+attempts, then 200/201 with a Slalom search timeout. After changes it had
+200/201 with a serial replug failure, then 201/201 on a complete retry
+with one deprecation warning. No GCS or controller implementation changed.
+Ruff passed on the new modules. Standalone hybrid replay reproduced the
+overlap report byte for byte. Both height states and rotation were checked
+in Node. Matplotlib warned about unavailable Axes3D. The static plots use
+2D axes and the interactive view uses its own projection.
+
+The GitHub app publishes identical trees with different commit metadata
+because direct HTTPS authentication was unavailable. Each update checks
+the previous head and disables force. The local run manifests capture the
+then-current HEAD, diff and image identities. The local publication.json
+maps all original commits to their published equivalents, including the
+documentation commit. The code and result commits are listed below.
+
+| Original local | Published |
+| --- | --- |
+| `878014c2f29e5bf239771fd2cfbf22ca3d3e5bcf` | `35bf8eb9615809cfbaaa8a3ba741f1336432eec9` |
+| `bba3683867c4e27437661ae22f429b47c39c5bca` | `3fa2d32cf9ee2b34ceb29054748c4d16faf281e4` |
+| `bcf081d894c1b74bb695a6e75f8b7573b53408ce` | `e9af15bfe46714db4e703c578d5987071b720bb9` |
+| `9b098a38163d144ebf990b0ab7999d2a240a19be` | `01c5b4148a52b80ece6f67120481d74d66bf237b` |
+
+---
+
 **Implementation and simulation validation · 25 December 2026**
 Branch `feature/cv-raycast-v2` · [Original design review at fcd8782](https://github.com/Purdue-NDS-RND/Maritime_2027/tree/fcd878289d0ee8edcb04460f1d125923d4c4f6f3)
 
