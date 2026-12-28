@@ -51,7 +51,8 @@ def test_missing_heading_rejects_vehicle_state(settings, events):
             break
     report, _ = pipeline.process_frame(frame)
     assert not report["tracks"]
-    assert {d["reason"] for d in report["diagnostics"]} == {"invalid_state_quality", "pose_not_bracketed"}
+    assert {d["reason"] for d in report["diagnostics"]} == {
+        "invalid_state_quality", "pose_not_bracketed", "unavailable_measurements"}
 
 
 def test_unmapped_clock_and_bad_timestamps_fail_without_fake_epoch(settings, events):
@@ -86,4 +87,5 @@ def test_malformed_state_and_detection_are_rejected_without_crashing(settings, e
     frame["detections"] = [None]
     report, _ = pipeline.process_frame(frame)
     assert not report["tracks"]
-    assert {d["reason"] for d in report["diagnostics"]} == {"invalid_vehicle_state", "invalid_detection"}
+    assert {d["reason"] for d in report["diagnostics"]} == {
+        "invalid_vehicle_state", "invalid_detection", "unavailable_measurements"}

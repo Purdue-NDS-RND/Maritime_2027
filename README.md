@@ -22,8 +22,11 @@ football toss or colored buoy contact.
 The [boat application](boat/README.md) provides the first boat-only supplied GPS
 mission implementation. The minimal web GCS and scene/evaluation tools are now
 implemented; see the [milestone results](docs/milestone1.md#recorded-simulator-results) for measured limits.
-Drone implementation remains a scaffold; the sensing/perception plan and source review
-start at [drone/LLM.md](drone/LLM.md) and [drone/TASKS.md](drone/TASKS.md).
+The [drone pipeline](drone/README.md) projects detections onto a water plane,
+tracks objects and exports WGS84 positions. The [GCS](gcs/README.md#drone-track-report-import)
+supports offline review of these reports. Survey-derived missions remain blocked
+at approval, upload and start. Deploy the boat and GCS together because the
+mission format now includes the approved start position.
 The [ROS 2 package review](docs/ros2_geolocation_packages.md) records the proposed
 IPM/tf2 reuse and YOLO26n integration options.
 Physical vehicle-GCS networking is undecided. The [working design](docs/design.md)

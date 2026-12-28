@@ -14,7 +14,7 @@ from .validation import Unavailable, timestamp
 
 class PerceptionPipeline:
     def __init__(self, settings):
-        self.settings = settings
+        self.settings = settings = dict(settings)
         if settings.get("source_mode") not in ("synthetic", "recorded", "hardware", "gazebo"):
             raise Unavailable("explicit_source_mode_required")
         if type(settings.get("synthetic")) is not bool:
@@ -32,6 +32,7 @@ class PerceptionPipeline:
             self.calibration = CameraCalibration.from_dict(settings.get("calibration"))
             if settings["source_mode"] == "hardware" and self.calibration.synthetic:
                 raise Unavailable("synthetic_calibration_forbidden_in_hardware_mode")
+            self._check_provenance(settings["calibration"], "calibration")
             self.projector = PlaneProjector(self.calibration, settings.get("water_surface"), settings["projection_limits"])
             self.uncertainty = ProjectionUncertainty(self.projector)
         except Unavailable as exc:
@@ -43,8 +44,19 @@ class PerceptionPipeline:
         self.frame_ids = set()
         self.pending_diagnostics = []
 
+    def _check_provenance(self, data, source):
+        # Older recorded frames and states may omit the optional marker.
+        if not isinstance(data, dict):
+            raise Unavailable(f"invalid_{source}")
+        synthetic = data.get("synthetic", False)
+        if type(synthetic) is not bool:
+            raise Unavailable(f"invalid_{source}_synthetic_provenance")
+        if synthetic and not self.settings["synthetic"]:
+            raise Unavailable(f"synthetic_{source}_in_nonsynthetic_session")
+
     def add_state(self, data):
         try:
+            self._check_provenance(data, "vehicle_state")
             state = VehicleState.from_dict(data)
             if state.clock_id != "survey_utc":
                 raise Unavailable("state_clock_must_be_mapped_to_survey_utc")
@@ -57,12 +69,15 @@ class PerceptionPipeline:
         from .adapters.imu_formatter import ImuSample
         from .adapters.ros_conversion import imu_to_state
         try:
+            self._check_provenance(data, "imu_state")
+            self._check_provenance(data["imu"], "imu_sample")
             sample = ImuSample.from_record(data["imu"])
             self.add_state(imu_to_state(sample, data["navigation"], **data["contract"]))
         except (Unavailable, AttributeError, KeyError, TypeError, ValueError) as exc:
             self.pending_diagnostics.append({"status": "rejected", "reason": str(exc), "kind": "imu_state"})
 
-    def process_frame(self, frame):
+    def project_frame(self, frame, bearings=None):
+        """Consume a frame once. Optional output shares the accepted pose and pixel."""
         if not isinstance(frame, dict) or not isinstance(frame.get("id"), str) or not frame["id"]:
             raise Unavailable("invalid_frame_id")
         if not isinstance(frame.get("detections"), list):
@@ -81,6 +96,7 @@ class PerceptionPipeline:
         try:
             if self.setup_error:
                 raise Unavailable(self.setup_error)
+            self._check_provenance(frame, "frame")
             if clock.get("model") == IMX519_LED_BENCH:
                 diagnostics.append({"status": "ambiguous", "reason": "gpio_led_bench_exposure_estimate",
                                     "kind": "timing", "frame_id": frame["id"]})
@@ -90,6 +106,18 @@ class PerceptionPipeline:
                 raise Unavailable("frame_origin_mismatch")
             transform = ImageTransform(frame, self.calibration)
             pose = self.pose.at(stamp_ns)
+            if not self.settings["synthetic"]:
+                if not self.projector.water_sigma:
+                    raise Unavailable("water_level_uncertainty_unavailable")
+                if not any(np.any(factor[2]) for factor in pose.factors.values()):
+                    raise Unavailable("pose_height_uncertainty_unavailable")
+                # Require the delivered full sensor domain and affine crop/resize
+                # contract, independently bound at capture rather than inferred.
+                contract = self.settings.get("delivered_image")
+                if not contract or any(frame.get(k) != contract.get(k) for k in (
+                        "calibration_id", "source_image_size", "input_image_size",
+                        "source_from_input", "image_domain")):
+                    raise Unavailable("unverified_image_delivery")
             seen = set()
             for detection in frame["detections"]:
                 if not isinstance(detection, dict):
@@ -106,13 +134,26 @@ class PerceptionPipeline:
                     pixel, cov = transform.to_source(detection["pixel_uv"], detection.get("pixel_covariance"))
                     if np.any(pixel < 0) or np.any(pixel >= [self.calibration.width, self.calibration.height]):
                         raise Unavailable("pixel_outside_calibrated_image")
-                    observations.append(self.uncertainty.propagate(pixel, cov, pose, frame, detection, clock))
+                    observation = self.uncertainty.propagate(pixel, cov, pose, frame, detection, clock)
+                    if bearings is not None:
+                        from .multiview import Bearing
+                        centre, ray = self.projector.world_ray(pixel, pose, frame["image_domain"])
+                        bearings.append(Bearing(observation, centre, ray, pixel, cov, pose,
+                                                detection["reference_method"], self.projector.height))
+                    observations.append(observation)
                 except (Unavailable, KeyError, TypeError, ValueError) as exc:
                     diagnostics.append({"detection_id": detection.get("id", "unknown"), "status": "rejected", "reason": str(exc), "kind": "projection"})
         except (Unavailable, KeyError, TypeError, ValueError) as exc:
             diagnostics.append({"status": "rejected", "reason": str(exc), "kind": "frame", "frame_id": frame["id"]})
+        return stamp_ns, published_ns, observations, diagnostics
+
+    def process_frame(self, frame):
+        stamp_ns, published_ns, observations, diagnostics = self.project_frame(frame)
         decisions = self.tracker.step(stamp_ns, observations)
+        if any(d["status"] == "rejected" and d.get("kind") != "projection" for d in diagnostics):
+            self.tracker.issues.add("unavailable_measurements")
         diagnostics.extend(decisions)
+        diagnostics.extend(self.tracker.survey_diagnostics())
         self.revision += 1
         report = self.encoder.encode(self.tracker, stamp_ns, published_ns, self.revision, diagnostics)
         ledger = [{"detection_id": observation.detection_id, "frame_id": observation.frame_id,

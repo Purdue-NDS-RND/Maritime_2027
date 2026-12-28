@@ -56,6 +56,7 @@ class Mission:
     finish_settle_s: float
     timeout_s: float
     max_start_distance_m: float
+    approved_start: Point | None = None
 
     @classmethod
     def load(cls, path):
@@ -65,6 +66,8 @@ class Mission:
     @classmethod
     def parse(cls, data):
         names = tuple(cls.__dataclass_fields__)
+        if isinstance(data, dict) and "approved_start" not in data:
+            names = tuple(name for name in names if name != "approved_start")
         fields(data, names, "mission")
         if not isinstance(data["mission_id"], str) or not data["mission_id"].strip():
             raise ValueError("mission_id must be a nonempty string")
@@ -79,10 +82,13 @@ class Mission:
             number(data["finish_settle_s"], "finish_settle_s", 1, 120),
             number(data["timeout_s"], "timeout_s", 10, 7200),
             number(data["max_start_distance_m"], "max_start_distance_m", 0.1, 100),
+            Point.parse(data["approved_start"]) if "approved_start" in data else None,
         )
 
     def as_dict(self):
         data = asdict(self)
+        if self.approved_start is None:
+            del data["approved_start"]  # Preserve standalone files and their fingerprints.
         data["waypoints"] = list(data["waypoints"])
         return data
 

@@ -1,17 +1,67 @@
 # Drone sensing and perception
 
-The perception pipeline turns pixels and vehicle state into ENU observations,
-tracks physical instances with correlated uncertainty, and exports WGS84 JSON.
-It supports seeded synthetic surveys, independent evaluation and deterministic replay.
+The portable core implements a source-independent pixel/state -> ENU observation
+-> correlated uncertainty -> physical-instance tracking -> WGS84 JSON pipeline, with
+seeded synthetic survey generation, withheld evaluation and deterministic recording/replay.
 The default tracker is static/random-walk. No constant-velocity or moving-object claim
 is made. The supplied hardware bag demonstrates camera/FCU topic flow on the user's
 Jetson/ROS host. Trained detection, full raw-source normalization, Docker deployment,
 sustained onboard performance and physical accuracy remain unvalidated. The IMU recorder feeds the processing/replay
-boundary when paired with verified same-time navigation. Existing GCS import and boat
-behavior are unchanged.
+boundary when paired with verified same-time navigation. The GCS treats every v1
+report as review-only. The boat still accepts independently supplied routes.
 
-Read [LLM.md](LLM.md), [TASKS.md](TASKS.md) and [AGENTS.md](AGENTS.md) for context/scope.
 The deployed sensor direction remains fixed Arducam IMX519 + ordinary GNSS, without RTK.
+
+## Survey integrity and optional distance fit
+
+The Iris command now adds `final_map` to `evaluation.json`. Check
+`unique/targets`, splits, mixed IDs, false tracks, switches and capacity before
+interpreting position percentiles. `missing` has no surviving association.
+`not_unique` includes it and all other targets without a single clean confirmed
+track. A confirmed track can be stale. Keep the report history, source images
+and per-frame observation ledger for conflict review.
+
+For nonsynthetic measurements, supply a verified `delivered_image` object in the
+session config with `calibration_id`, `source_image_size`, `input_image_size`,
+`image_domain` and `source_from_input` matching capture metadata. Use the affine
+transform from detector input back to calibrated pixels. Verify the actual
+rectification, crop, mode, focus and exposure time independently. A matching
+declaration alone cannot prove those facts. Require the ENU vertical pose
+variance and a horizontal plane with explicit `up_m`, `model_id` and nonzero
+`shared_sigma_m`. Unknown height, zero uncertainty and unverified delivery
+reject the frame. Include the calibrated body-to-camera offset once. The
+physical IMX519 calibration file is unchanged. A bounding-box centre is
+ineligible as a water centre without separate validation.
+
+Association conflicts and capacity warnings persist for the survey. Optional
+positive tracking settings `tentative_ttl_s`, `max_frame_gap_s` and
+`duplicate_review_m` control unsupported tentative retirement, gap warnings
+and close-pair review. Zero disables each option. The [simulation profile](perception_synthetic/profile.py)
+uses 3 s, 0.45 s and 0.55 m. It preserves confirmed and disputed IDs and
+exempts co-visible pairs from the proximity heuristic. Inspect diagnostics
+before revisiting gaps. Nothing automatically merges tracks or supplies a
+missing object.
+
+To review a distance fit, save one complete report and a measurement
+specification as JSON. Run from the project root with the drone package
+installed and choose a new output file.
+
+```bash
+uv run --no-project --python .venv/bin/python python -m maritime_perception.adjustment \
+  --report report.json --spec measurements.json --output review.json
+```
+
+Use a named `source`, matching `survey_id` and `revision`, and explicit
+`distances` entries with two track `ids`, `confirmed: true`, `distance_m`,
+`sigma_m` (one standard deviation, zero for exact) and `reference` set to
+`centres` or `anchors`. For anchors also supply `centre_motion_sigma_m` for
+the spacing difference. Optional `references` each require a confirmed track
+`id`, `confirmed: true`, independent `source`, local `en_m` and positive
+`sigma_m`. The joint fit uses the independent blocks and common factors.
+Relative distances cannot identify translation, orientation or reflection.
+Inconsistent inputs retain the raw positions and record conflicts. Check
+`matches`, `points` and independent withheld measurements before selecting a
+map. The fit has no validated posterior covariance or field authority.
 
 ## Setup and deterministic demonstrations
 
@@ -99,9 +149,19 @@ uv run --no-project --python .venv/bin/python python -m maritime_perception.repl
 
 `--adapter synthetic` is mandatory for generation. Replay is explicitly a recorded-input
 entry point. There is no automatic switch from unavailable hardware to synthetic inputs.
+Recorded demonstrations use `source_mode: "recorded"` with `synthetic: true`.
+A nonsynthetic session rejects a synthetic calibration, frame, state or joined
+IMU sample. Legacy frame and state records may omit the optional boolean marker.
 Missing calibration, unknown required covariance, missing heading/height quality or bad
 timing produces explicit rejection/unavailability. A rejected measurement never becomes
 a fresh GPS observation; retained tracks may still be explicitly predicted/stale.
+
+GCS integration can validate against [`maritime.track_report` v1](maritime_perception/schemas/track_report_v1.schema.json)
+and the [one-track synthetic fixture](tests/fixtures/track_report_v1.synthetic.json).
+The fixture comes from the analytic replay with one target. The report retains
+track IDs, WGS84 estimates, capture age, association status, provenance and correlated
+uncertainty. The current GCS point-map importer requires a separate adapter for this
+schema. Keep synthetic fixtures segregated from live survey maps.
 
 ## Arducam IMX519 image capture
 
@@ -159,8 +219,7 @@ uv run --no-project --python .venv-camera/bin/python python -m maritime_percepti
 ```
 
 For ROS on the observed Python 3.10 host, first source its installed distribution
-(for example `source /opt/ros/humble/setup.bash` for Humble). Reuse the already created
-`.venv-ros`; its previous failed install did not install the project. After updating the checkout, install and verify in that environment:
+(for example `source /opt/ros/humble/setup.bash` for Humble). Install and verify the package in your ROS environment.
 
 ```bash
 uv pip install --python .venv-ros/bin/python -r drone/requirements-test.txt -e ./drone
@@ -321,10 +380,7 @@ geometry to produce a usable observation.
 
 ## Asynchronous testing and ROS 2 bags
 
-The [completion plan](../docs/perception_reports/Maritime_Pipeline_Completion_Plan.docx)
-now prioritizes one camera/pixel owner and one FCU/state/timing owner, with Samuel owning
-geometry/acceptance and the SW/Gazebo lead supplying simulation/GCS interfaces. First
-prove normalized message flow and explicit invalid-data handling; physical GPS accuracy
+First prove normalized message flow and explicit invalid-data handling; physical GPS accuracy
 requires the later measured contracts. A raw IMU topic alone is not the navigation input.
 Prefer the authoritative full FCU pose/velocity estimate when available rather than
 building new raw IMU/GNSS fusion or blocking on the exact IMU/navigation join.
@@ -644,10 +700,7 @@ Compare accepted projections and rejection reasons with the measured reference b
 a live normalized transport trial. This follow-up establishes source acquisition and
 export, with physical geolocation acceptance still pending.
 
-For the current pose adapter handoff, use
-[Student B's pose adapter guide](../docs/Maritime_Student_B_Pose_Adapter_Guide.pdf)
-and the two bags in the [nav-check archive](https://github.com/Purdue-NDS-RND/Maritime_2027/blob/2c9db1e208c32e22bad278141b441c488b899a8b/nav-check-20261203.tar.gz).
-The adapter can start offline with
+The [pose adapter guide](../docs/Maritime_Student_B_Pose_Adapter_Guide.pdf) covers offline use with
 `/mavros/local_position/odom`. Validate the parent/child frames and clock, rotate the
 body-frame velocity into ENU, track continuous epochs, and reject lookups across a reset
 or reconnect. All-zero pose covariance means unavailable. For the first joint capture,
@@ -661,10 +714,15 @@ and answers pose lookups on the odometry header clock (`mavros_odom_header`). It
 keeps the observed `map`/`base_link` labels, header and `bag_receive_ns` times, XYZW
 quaternions and the `gp_origin` identity. It rotates body-frame twist into the parent
 frame once. It splits continuous segments at MAVROS disconnects, `/tf_static`
-re-publication, time-sync restarts, FCU clock regressions and origin changes. Samples
-received before MAVROS reports connected and time sync resumes have an unknown clock.
-All-zero covariance is `unavailable`. NavSatFix status and covariance are separate
-`gnss_evidence`. An exact sample time returns that sample. A time between samples
+re-publication, time-sync restarts, FCU clock regressions and origin changes. A known
+odometry clock requires a connected MAVROS state and a nonzero estimate from an
+advancing FCU timestamp received within the last second of bag receive time. Startup
+and resets require fresh evidence. Duplicates cannot refresh it. The one-second
+window is an offline policy for the observed 10 Hz status stream. Camera exposure
+clock verification remains separate. All-zero covariance is `unavailable`. Lookup
+`gnss_evidence` uses a same-segment fix and excludes headers before the first new
+odometry stamp after a boundary. The reset audit retains the first received fix.
+An exact sample time returns that sample. A time between samples
 needs valid endpoints in one segment and origin, plus a bracket no wider than
 `--max-gap-s` (default 0.2 s; the main bag's widest normal bracket is 80 ms). Otherwise
 the lookup returns a reason and the bracketing samples. It emits no accepted
@@ -685,9 +743,13 @@ On the 2026-12-03 archive (exported with a portable decoder, not yet on the team
 Humble host), all 6,265 and 1,389 odometry records were valid `map->base_link` samples
 with all-zero covariance and one origin (40.4162468, -86.9291079, 172.713 m, datum
 unverified). The main bag is one segment. The reset bag splits at the 12.31 s hole into
-224 and 1,165 samples. The first 13 recovered samples have an unknown clock. The first
-post-reconnect fix reports `no_fix`. Twelve later brackets of 0.20 to 2.40 s exceed the
-gap limit. The clock relation to camera exposure, map-to-survey transform, reference
+224 and 1,165 samples. The first three startup samples and the first 13 recovered
+samples have an unknown clock. The first post-reconnect fix reports `no_fix`.
+Eleven within-segment brackets exceed the 0.2 s limit, plus the reset hole.
+The corrected walk references are 32 ft north (9.7536 m) and 16 ft west (4.8768 m).
+The recorded trace has separate north and west excursions with dwell intervals.
+The field log gives no surveyed endpoint timestamps. The clock relation to
+camera exposure, map-to-survey transform, reference
 point, heading, height and the uncertainty model remain open.
 
 ## IMU input and navigation integration
@@ -762,12 +824,6 @@ GNSS position nor trustworthy camera height. SP-01/SP-02/SP-04/SP-06/SP-41/SP-42
 remain open for physical contracts and asynchronous/live acquisition.
 
 ## First tests with manual pixels and real recordings
-
-The [pipeline report](../docs/perception_reports/Maritime_Pipeline_Report.docx) explains
-current components and visuals. The [completion plan](../docs/perception_reports/Maritime_Pipeline_Completion_Plan.docx)
-separates implementation work, owner-answerable questions and experimental tests.
-These are source-pinned snapshots of commit `999f1ac`; this README and the topic documents
-remain the living references. No physical acceptance or new runtime behavior is implied.
 
 Start with the analytic and stationary commands above. Inspect `evaluation.json`,
 `result/reports.jsonl`, `result/observations.jsonl` and rejection diagnostics. Then change
@@ -1011,3 +1067,15 @@ the app. No GCS importer, radio transport, flight control or boat routing was ch
 
 The core consumes identical config/state/frame contracts in each case. Gazebo/FCU/Arducam
 acquisition bridges remain replacements to implement and validate, not existing drivers.
+
+## Optional multi-view analysis
+
+The default pipeline uses water-plane projection and the existing tracker.
+For offline analysis, pass an empty list as the second argument to
+`PerceptionPipeline.project_frame` to collect calibrated bearings. This
+consumes the frame. Use a separate replay for normal tracking.
+Group observations of the same stationary feature across frames before
+calling `maritime_perception.multiview.fit`. The free fit estimates height.
+The hybrid fit adds a water-level prior that can bias elevated features.
+Weak geometry can prevent a fit. See the [model and limits](../docs/uncertainty_tracking.md#multi-view-simulation-model)
+and [tested examples](tests/test_multiview.py).

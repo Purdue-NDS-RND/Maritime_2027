@@ -136,7 +136,10 @@ accepts independent manually supplied missions without any GCS or drone.
 
 **Live boat** is the default start source. Generate captures position/heartbeat
 ages at most three seconds. Offline planning explicitly selects **Manual start**
-and a map location. Moving over 1 m from the approved start requires fresh
+and a map location. GCS includes the approved WGS84 start in the mission so the
+boat can recheck its 1 m limit during readback and before AUTO and arming.
+Deploy the updated boat parser with this GCS. Older parsers reject the extra
+field. Moving over 1 m from the approved start requires fresh
 planning/review. An earlier route or task progress never supplies a new planning
 start. Repeated Generate retains reviewed operator inputs and replaces all
 results atomically; failure leaves no executable previous or partial route.
@@ -775,3 +778,53 @@ Slalom`), including connector destinations. Full internal task IDs are available
 in the expandable diagnostics. Live waypoint counts and execution details appear
 only when the vehicle mission matches the reviewed mission. Command polling and
 the run summary are maintained in separate frontend modules.
+
+### Drone track report import
+
+Use **Map → Import JSON / CSV** to open one `maritime.track_report` JSON
+snapshot with `schema_version: 1`, such as one line from the drone's
+`reports.jsonl` saved as a `.json` file. The existing API entry point is
+`POST /api/import` with `X-Planner-Session` and a body containing the current
+`revision`, `format: "json"` and the file text in `content`.
+The synthetic boundary fixture is
+[`tests/fixtures/drone-track-report-v1-synthetic.json`](tests/fixtures/drone-track-report-v1-synthetic.json),
+the final report from the drone's deterministic analytic replay.
+
+The importer uses the producer's schema and reads the WGS84 latitude/longitude
+of every track as a point with its original ID. IDs are scoped to the survey,
+and each import replaces the previous session map. Category and planning type
+start as unknown and require operator review. The latest track observation
+determines the displayed capture time. **Drone report evidence** shows track
+status, last observation and the source's reported ellipse. The original JSON,
+including height, timestamps, provenance, covariance and shared factors, is
+retained in the map and reviewed-course save. The boat buffer remains an explicit
+operator setting. Synthetic reports are available for offline planning and
+cannot be uploaded or started.
+
+**All v1 reports are review-only**, including recorded or hardware reports.
+Check the oldest observation across the entire survey and expand **Drone report
+evidence** for per-track UTC times, age at report time, estimate and association
+status. Predicted or stale estimates retain the last actual observation time.
+Inspect unresolved conflicts, retired candidates, gaps and capacity warnings
+before assigning course roles. Revisit the source frames where needed.
+
+Import a [distance fit](../drone/README.md#survey-integrity-and-optional-distance-fit)
+as JSON to compare ENU positions. The raw map opens first. **Use adjusted
+positions** replaces matching track centres after a successful fit. **Use raw
+positions** restores them. Both actions keep labels and invalidate the old
+route. Save a reviewed course to retain edits, the source report, both sets
+of coordinates and the fit audit. A labeled-map reimport also recovers the
+original observations. The backend checks ENU against WGS84, timestamps,
+covariance components, ellipses, IDs, source consistency and evidence digest.
+The digest detects inconsistencies. It cannot authenticate an independently
+retyped set of manual points.
+
+Approval, Upload and Start each check the immutable evidence. With a draft,
+the check uses current UTC plus travel time to the end of the closest leg
+(latest on ties), at commanded speed. Delays after Upload thus count again at
+Start. `GCS_SURVEY_MAX_AGE_S=120` and `GCS_SURVEY_CLEARANCE_M=1.5` are positive
+simulation assumptions. Clearance includes the reported major semi-axis in
+addition to the configured centreline margin. These diagnostics do not model
+current, acceleration, contact or full-hull motion. Neither limit grants
+qualification.
+Normal manual routes, Stop, takeover and mission readback remain available.

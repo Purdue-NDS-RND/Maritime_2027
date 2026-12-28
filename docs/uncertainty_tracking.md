@@ -409,3 +409,41 @@ ROS tracker or calibrated hardware uncertainty.
 - [SciPy assignment solver](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html)
 - [NIST chi-square quantiles](https://itl.nist.gov/div898/handbook/eda/section3/eda3674.htm)
 
+
+## Multi-view simulation model
+
+A bearing is a direction from the camera to a feature. The baseline is
+the distance between two camera centres. Parallax is the change of bearing
+as the camera moves. For a centre c and unit bearing d, form P = I − ddᵀ.
+Solve (Σ wP + H)x = Σ wPc + Hq. A residual is the distance ‖P(x − c)‖.
+The free model has H = 0. For a known water feature the optional hybrid
+uses Hzz = 1/(0.16 m)² once, with q at water level. Three views and one
+pair with both ≥1 m baseline and ≥5° parallax are required. Reject
+condition number ≥10,000 and any non-positive range. The known-ID check
+uses every assigned view with w = 1 and one solve.
+
+The robust version runs six solves. After each solve set
+w = 1/(σ² + (residual/2.5)²). Use half the trace of independent plus
+sample-specific horizontal covariance as σ², with σ ≥ 0.025 m. Require
+at least 65% support within 3σ, including three views and a useful pair.
+Reject if vertical standard deviation exceeds 1.5 m or the largest
+horizontal standard deviation exceeds 1 m. Flag a height above 1.96
+vertical standard deviations. A pose error can cause the same flag.
+For each view, propagate nominal plane-hit errors with the first two
+columns of (Σ wP + H)⁻¹wP. Sum sensitivities with identical factor names
+before squaring. Replace the plane factor with one prior in the hybrid.
+This is a local approximation with fixed weights at nominal range. It
+omits association uncertainty, target movement and weight uncertainty.
+Use measured coverage before trusting these ellipses.
+
+The first accepted hit seeds a tentative bundle. A horizontal prediction
+at the water level provides an expected bearing. Require equal class,
+≤0.85 m separation and a cost below 16. The cost adds squared angular
+error in units of 6° to the squared Mahalanobis distance with shared
+error cancellation and 6 cm slack per axis. A cost gap below one in a
+row or column flags competing choices. One-to-one assignment prevents
+double use within a frame. The survey retains landmarks for revisits up
+to the configured cap. This also retains clutter. Within 15 cm of an
+existing camera centre skip the extra ray. Above 16 rays discard the
+less isolated member of the closest pair. All approaches require a valid initial plane projection.
+See the [multiview tests](../drone/tests/test_multiview.py) for examples.

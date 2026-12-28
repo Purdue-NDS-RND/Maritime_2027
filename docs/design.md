@@ -149,7 +149,7 @@ on an Orin Nano 8GB, ideally below
 lens/focus, usable altitude range, timing and water/position datums need measurement.
 Keep geolocation and instance fusion in a fixed ENU frame and derive WGS84
 coordinates at export. Aerial color classification is optional; the operator
-assigns colors/course roles at the GCS. See [sensing context](../drone/LLM.md),
+assigns colors/course roles at the GCS. See [survey guide](../drone/README.md),
 [architecture](sensing_perception.md) and [geolocation](geolocation.md).
 The 2026-11-04 portable milestone now implements pixel/state geolocation, correlated
 uncertainty, static object identities and WGS84 reports on deterministic synthetic input.

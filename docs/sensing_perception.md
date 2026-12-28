@@ -7,10 +7,7 @@ source exists but has not run. Hardware and physical accuracy remain unverified.
 ## Detailed explanatory documents
 
 The [pipeline report](perception_reports/Maritime_Pipeline_Report.docx) contains a visual
-walkthrough and component responsibilities. The [completion plan](perception_reports/Maritime_Pipeline_Completion_Plan.docx)
-separates missing software, owner-answerable inputs, experiments and integration checks.
-Both describe source `999f1ac`; the maintained references here remain authoritative as
-code evolves. The [first-test guide](../drone/README.md#first-tests-with-manual-pixels-and-real-recordings)
+walkthrough and component responsibilities. It reflects commit `999f1ac`. The [first-test guide](../drone/README.md#first-tests-with-manual-pixels-and-real-recordings)
 connects manual pixel replay to an initial measured land-grid recording without waiting
 for trained inference or flight. No physical validation is claimed by publishing them.
 
@@ -328,7 +325,6 @@ marker buoy. Color/striped-target classification is more important in these clos
 
 - [Geolocation and experiments](geolocation.md)
 - [Perception contract](perception_contract.md)
-- [Task backlog](../drone/TASKS.md)
 - [NVIDIA CUDA for Tegra: shared CPU/GPU DRAM](https://docs.nvidia.com/cuda/cuda-for-tegra-appnote/index.html)
 
 

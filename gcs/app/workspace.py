@@ -278,7 +278,8 @@ class Workspace:
             revision = sha(inputs)
             approval_id = str(uuid.uuid4())
             draft = inputs['draft']
-            mission = {'mission_id': approval_id, 'waypoints': draft['waypoints'], 'speed_m_s': draft['speed_m_s'],
+            mission = {'mission_id': approval_id, 'approved_start': draft['start'],
+                       'waypoints': draft['waypoints'], 'speed_m_s': draft['speed_m_s'],
                        'finish_radius_m': draft['finish_radius_m'], 'finish_speed_m_s': 0.2, 'finish_settle_s': 5,
                        'timeout_s': draft['execution_budget_s'] if self.state['planning_mode'] == 'competition' else 300, 'max_start_distance_m': 100}
             envelope = {'approval_id': approval_id, 'revision_sha256': revision,

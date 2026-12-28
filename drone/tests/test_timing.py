@@ -123,6 +123,9 @@ def test_gpio_led_bench_replay_and_async_use_same_corrected_pose_time(tmp_path, 
         ClockMapper(settings["clocks"], source_mode="hardware")
     with pytest.raises(Unavailable, match="pose_clock_unverified"):
         ClockMapper({bench_frame["clock_id"]: dict(mapping, pose_clock_verified=False)}, source_mode="recorded")
+    for sigma in ("independent_sigma_s", "shared_sigma_s"):
+        with pytest.raises(Unavailable, match="gpio_led_bench_uncertainty_required"):
+            ClockMapper({bench_frame["clock_id"]: dict(mapping, **{sigma: 0.})}, source_mode="recorded")
 
     original = next(e["data"] for e in events if e["kind"] == "frame")
     assert gpio_led_bench_stamp(bench_frame, 900_000_000) == original["stamp_ns"]

@@ -23,7 +23,7 @@ def evaluate(session, output):
         for decision in report["diagnostics"]:
             if decision["status"] == "rejected":
                 rejected[decision["reason"]] += 1
-            if decision["status"] == "ambiguous":
+            if decision["status"] == "ambiguous" and decision.get("detection_id"):
                 ambiguous += 1
             target_id = associations.get(decision.get("detection_id"))
             if target_id and decision["status"] in ("initiated", "matched"):

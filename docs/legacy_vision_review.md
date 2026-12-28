@@ -116,5 +116,5 @@ calls. These are static calculations, not observed RAM use or inference speed.
 Keep the old package as a reference baseline. Port small acquisition/detector interfaces;
 first build shared pure geometry and replay, then clock/calibration adapters, then
 instance fusion and map export. Avoid copying the monolithic logger as the production
-geolocator. Work items and acceptance criteria are in [TASKS.md](../drone/TASKS.md).
+geolocator. See the [survey guide](../drone/README.md) for validation limits.
 

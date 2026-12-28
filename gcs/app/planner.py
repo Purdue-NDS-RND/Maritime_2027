@@ -5,7 +5,7 @@ import math
 import re
 import time
 from shared.geometry import to_local, to_gps, finite
-from shared.course import Course, gap, dot, sub, contained
+from shared.course import Course, gap, dot, sub, contained, violates_gap
 from shared.clearance import validate_route
 from shared.avoidance import zones
 
@@ -125,11 +125,14 @@ def _generate(object_map, draft, resolutions=(.25,.10,.05), max_expansions=25000
         if not course.general and draft['planner_task']=='channel' and not entry_fits_channel(course):
             return {'success':False,'diagnostics':['Channel entry window is too close to the permitted channel boundary for the required buffer. Move Entry inside the channel with enough room on each side; use Use live boat position to change only the attempt start.']}
     ref=course.reference; start=to_local(draft['start'],ref); finish=to_local(draft['finish'],ref)
-    if course.clearance(start,start)<course.required or any(not contained(start,start,p,course.required) for p in course.polygons):
-        conflicts=[o['id'] for o in course.objects if gap(o,start,start,ref)<zones(o,draft)[0]]
+    if not course.obstacles_clear(start, start) or any(not contained(start,start,p,course.required) for p in course.polygons):
+        conflicts=[o['id'] for o in course.objects if violates_gap(o, gap(o, start, start, ref), zones(o, draft)[0])]
         return {'success':False,'diagnostics':['obstructed approach: unsafe planning start'+(': '+', '.join(conflicts) if conflicts else ' at planning boundary')],
                 'errors':[{'code':'unsafe_start','reason':'Unsafe planning start','location':list(start),'objects':conflicts}]}
-    if not passage_finish and (course.clearance(finish,finish)<course.required+(0 if draft.get('transit_finish') else draft['finish_radius_m']) or any(not contained(finish,finish,p,course.required+(0 if draft.get('transit_finish') else draft['finish_radius_m'])) for p in course.finish_polygons)):
+    finish_margin = 0 if draft.get('transit_finish') else draft['finish_radius_m']
+    if not passage_finish and (not course.obstacles_clear(finish, finish, margin=finish_margin)
+                               or any(not contained(finish, finish, p, course.required + finish_margin)
+                                      for p in course.finish_polygons)):
         return {'success':False,'diagnostics':['unsafe finish area']}
     polygon=course.polygons[0]; xmin=min(p[0] for p in polygon); xmax=max(p[0] for p in polygon)
     ymin=min(p[1] for p in polygon); ymax=max(p[1] for p in polygon)

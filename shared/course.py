@@ -59,13 +59,19 @@ def gap(obj,a,b,reference):
 
 def polygon_gap(poly,a,b):
     if inside(a,poly) or inside(b,poly):
-        return -1e-9
+        return 0.0
     result=math.inf
     for c,d in zip(poly,poly[1:]+poly[:1]):
         if intersects(a,b,c,d):
-            return -1e-9
+            return 0.0
         result=min(result,segment_distance(a,c,d),segment_distance(b,c,d),segment_distance(c,a,b),segment_distance(d,a,b))
-    return result
+    # A round trip through GPS can separate an otherwise touching edge by
+    # a fraction of a nanometre. Keep contact separate from buffer tolerance.
+    return 0.0 if result <= 1e-8 else result
+
+
+def violates_gap(obj, distance, hard, tolerance=0):
+    return (obj['type'] == 'polygon' and distance == 0) or distance < hard - tolerance
 
 
 class Course:
@@ -264,6 +270,20 @@ class Course:
                 minimum=min(minimum,polygon_gap(polygon,a,b)-extra)
         return minimum
 
+    def obstacles_clear(self, a, b, *, margin=0, tolerance=0):
+        required = self.required + margin
+        if any(segment_distance(centre, a, b) - radius < required - tolerance
+               for centre, radius in self.circles):
+            return False
+        for centre, radius, polygon, extra in self.footprints:
+            hard = required + extra
+            if segment_distance(centre, a, b) - radius > max(hard, 1e-8):
+                continue
+            distance = polygon_gap(polygon, a, b)
+            if distance == 0 or distance < hard - tolerance:
+                return False
+        return True
+
     def tower_cost(self,a,b):
         if not self.towers:
             return 0
@@ -311,7 +331,7 @@ class Course:
         return total
 
     def edge(self,a,b,progress):
-        if self.clearance(a,b)<self.required-1e-7 or any(not contained(a,b,p,self.required) for p in self.polygons):
+        if not self.obstacles_clear(a, b, tolerance=1e-7) or any(not contained(a,b,p,self.required) for p in self.polygons):
             return None
         entered = not self.has_entry or progress>0 or self.start_inside_channel
         channel_start = a if entered and not (self.channel_exit and progress==len(self.planes)) else None

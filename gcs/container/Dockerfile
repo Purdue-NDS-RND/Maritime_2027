@@ -10,6 +10,7 @@ COPY gcs/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY shared /app/shared
 COPY gcs/app /app/app
+COPY drone/maritime_perception/schemas/track_report_v1.schema.json /app/app/
 COPY gcs/examples /app/examples
 COPY --from=frontend /frontend/dist /app/static
 ENV PYTHONUNBUFFERED=1

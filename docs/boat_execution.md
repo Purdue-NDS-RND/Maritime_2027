@@ -31,7 +31,11 @@ directory; it does not exclude other MAVLink clients or log directories.
 
 The local JSON file contains a mission identifier, GPS waypoints, speed, finish
 radius/speed/settle interval, execution timeout, and maximum start-to-first-point
-distance. A canonical SHA-256 identifies the normalized input. Snapshots are
+distance. GCS approvals include the WGS84 `approved_start` point. Standalone
+missions may omit it. During Start the boat checks both the first waypoint
+limit and, when supplied, a 1 m radius around the approved start. An excursion
+during readback or before AUTO or arming invalidates the attempt even if the
+boat returns inside the limit. A canonical SHA-256 identifies the normalized input. Snapshots are
 saved before upload. Operator approval currently consists of explicit upload
 and start calls on that file; GCS approval uses the HTTP interface below.
 
@@ -68,7 +72,11 @@ required after interruption, completion or application restart.
 
 On the final waypoint-reached report, the app requests HOLD and verifies GPS
 position inside the finish radius and horizontal speed below the selected
-threshold throughout the settle interval. After settling, it confirms LOITER
+threshold throughout the settle interval. Both elapsed time and advancing
+position timestamps must cover that interval. Duplicate or reordered samples
+cannot refresh position. A detected reboot or disarmed heartbeat reconnect
+after a gap clears approval and requires new telemetry, upload and Start.
+After settling, the boat confirms LOITER
 and completes, awaiting the operator.
 Loiter maintains a target area with the firmware-configured `LOIT_RADIUS`;
 it allows drift inside that radius and can use propulsion outside it. It does

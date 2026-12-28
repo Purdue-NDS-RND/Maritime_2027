@@ -447,6 +447,22 @@ ArUco tags and roof tags on the Evade towers. See the
 [SAM drone simulator guide](../../docs/SAM_Drone_Sim_Usage.md) for startup,
 flight controls, marker sizes and camera topics.
 
+### Record an overlapping survey
+
+Start a fresh dedicated Iris simulator and verify its camera. From
+`simulation/`, run the following once per flight. This commands simulated
+takeoff, a 4.5 m survey and landing. The recorder writes RGB frames,
+decoded tags and telemetry under the current `logs/drone-sitl/` run.
+Keep the console disconnected from the same MAVLink port.
+
+```bash
+docker compose -f drone/compose.yaml exec -T drone python3 - --pattern overlap < drone/survey_strips.py
+```
+
+Verify landing and disarm before shutting down the simulator. Use a fresh
+run for another pattern (`control` or `dogleg`). Only course buoy IDs count
+toward survey coverage. The takeoff markers are excluded.
+
 ## Standalone Wild Thumper rover
 
 From `simulation/` on the graphical desktop:

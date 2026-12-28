@@ -50,7 +50,11 @@ def test_evaluation_preserves_nanosecond_report_latency(tmp_path):
 
 def test_stationary_survey_and_process_independent_determinism(tmp_path):
     summary = run(load_scenario("stationary"), tmp_path/"demo")
-    assert summary["final_confirmed_track_count"] == 3
+    # Frame 35 contains two competing observations. Subsequent empty
+    # frames and local matches must not resolve a historical conflict.
+    final = json.loads((tmp_path/"demo/result/reports.jsonl").read_text().splitlines()[-1])
+    assert [t["id"] for t in final["tracks"] if t["association_status"] == "ambiguous"] == ["object_0001"]
+    assert summary["final_confirmed_track_count"] == 2
     assert summary["identity_switches"] == summary["mixed_identity_tracks"] == summary["fragmentations"] == 0
     assert .65 < summary["mean_bias_en_m"][0] < .75
     assert -.45 < summary["mean_bias_en_m"][1] < -.35
@@ -84,6 +88,44 @@ def test_hardware_never_falls_back_to_synthetic(settings):
     settings["source_mode"] = "hardware"
     with pytest.raises(Unavailable, match="synthetic_configuration_forbidden"):
         PerceptionPipeline(settings)
+
+
+@pytest.mark.parametrize("source", ["calibration", "frame", "vehicle_state", "imu_sample"])
+def test_explicit_synthetic_input_is_rejected_in_nonsynthetic_recorded_session(settings, events, source):
+    settings.update(source_mode="recorded", synthetic=False)
+    settings["calibration"]["synthetic"] = source == "calibration"
+    pipeline = PerceptionPipeline(settings)
+    for event in events:
+        data = event["data"]
+        if event["kind"] == "vehicle_state":
+            if source == "imu_sample":
+                pipeline.add_imu_state({"imu": {"synthetic": True}, "navigation": data})
+            else:
+                pipeline.add_state(dict(data, synthetic=source == "vehicle_state"))
+        else:
+            report, observations = pipeline.process_frame(dict(data, synthetic=source == "frame"))
+            break
+    assert not observations and not report["tracks"]
+    assert f"synthetic_{source}_in_nonsynthetic_session" in {
+        item["reason"] for item in report["diagnostics"]}
+
+
+def test_recorded_synthetic_session_preserves_label(settings, events):
+    settings["source_mode"] = "recorded"
+    for event in events:
+        event["data"]["synthetic"] = True
+    _, report = first_report(settings, events)
+    assert report["source_mode"] == "recorded" and report["synthetic"]
+    assert report["tracks"]
+    assert all(track["quality"]["status"] == "synthetic_only" for track in report["tracks"])
+
+
+def test_gcs_track_report_fixture_matches_public_contract(settings):
+    fixture = Path(__file__).parent / "fixtures/track_report_v1.synthetic.json"
+    report = json.loads(fixture.read_text())
+    PerceptionPipeline(settings).encoder.validate(report)
+    assert report["synthetic"] is True
+    assert [track["association_status"] for track in report["tracks"]] == ["confirmed"]
 
 
 @pytest.mark.parametrize("mutation", ["units", "covariance", "ellipse", "identity", "time", "coordinates"])

@@ -24,6 +24,7 @@ from .course_setup import prepare_task
 from .course_compiler import compile_course
 from .course_files import load_course, save_course, save_labeled_recording
 from .attempts import capture_start
+from .survey_review import enforce_survey
 from .run_builder import generate_run
 from .connections import Connections
 from .connection_manager import ConnectionManager, fresh, safe_to_leave, serial_devices
@@ -146,7 +147,7 @@ def boat_at(target, generation, path, method='GET', body=None):
 def checked(function, *args, **kwargs):
     try:
         return function(*args, **kwargs)
-    except (ValueError, KeyError, TypeError, OSError, IndexError) as error:
+    except (ValueError, KeyError, TypeError, OSError, IndexError, OverflowError) as error:
         raise HTTPException(422, str(error)) from error
 
 
@@ -178,6 +179,8 @@ def read(request: IncomingRequest):
 
 @app.put('/api/workspace')
 def edit(request: IncomingRequest, data: dict):
+    if "new_import" in data:
+        raise HTTPException(422, "Use the import endpoint")
     return checked(session(request).edit, data)
 
 
@@ -291,6 +294,15 @@ def fresh_vehicle():
     return status
 
 
+def vehicle_approval(workspace):
+    approval = checked(workspace.approved)
+    try:
+        enforce_survey(approval['inputs']['map'], approval['inputs'].get('draft'))
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    return approval
+
+
 def validate_actual_start(approval):
     status = fresh_vehicle()
     if manager.mismatch(status, manager.telemetry_snapshot()):
@@ -350,7 +362,7 @@ def reconcile(operation_id, value):
 @app.post('/api/upload')
 def upload(request: IncomingRequest):
     w = session(request)
-    approval = checked(w.approved)
+    approval = vehicle_approval(w)
     status = validate_actual_start(approval)
     if status.get('mode') == 10 or (status.get('armed') is not False and not (status.get('armed') is True and status.get('mode') == 5)):
         raise HTTPException(409, 'Select LOITER for armed upload, or disarm outside AUTO')
@@ -362,7 +374,7 @@ def upload(request: IncomingRequest):
 def start(request: IncomingRequest):
     w = session(request)
     with w.lock:
-        approval = checked(w.approved)
+        approval = vehicle_approval(w)
         status = validate_actual_start(approval)
         mission_id = approval['envelope']['approval_id']
         if getattr(w, 'uploaded_id', None) != mission_id or status.get('mission_id') != mission_id or status.get('state') != 'uploaded':

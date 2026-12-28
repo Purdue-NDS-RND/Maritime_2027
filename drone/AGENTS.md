@@ -1,6 +1,6 @@
 # Drone sensing and perception instructions
 
-Read root `AGENTS.md`, `docs/design.md`, `drone/LLM.md` and `drone/TASKS.md`
+Read root `AGENTS.md`, `docs/design.md`, `drone/README.md` and `docs/sensing_perception.md`
 before work here. Read `docs/ros2_geolocation_packages.md` before choosing or
 reimplementing camera projection, transforms, interpolation or geodesy.
 

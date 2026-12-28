@@ -86,6 +86,9 @@ class PlaneProjector:
         self.calibration = calibration
         if not water or water.get("model") != "horizontal_plane":
             raise Unavailable("water_surface_unavailable")
+        for key in ("up_m", "shared_sigma_m"):
+            if type(water.get(key)) not in (int, float) or not np.isfinite(water[key]):
+                raise Unavailable("water_surface_unavailable")
         self.height = float(water["up_m"])
         if not np.isfinite(self.height) or not water.get("model_id"):
             raise Unavailable("invalid_water_surface")
@@ -96,7 +99,7 @@ class PlaneProjector:
         if not 0 < self.min_down <= 1 or not 0 < self.max_range < np.inf:
             raise Unavailable("invalid_projection_limits")
 
-    def project(self, pixel, pose, image_domain, delta=None):
+    def world_ray(self, pixel, pose, image_domain, delta=None):
         """20 parameters: pixel2, pose6, K4, mount6, water1, clock1."""
         d = np.zeros(20) if delta is None else array(delta, (20,), "perturbation")
         cal = self.calibration
@@ -108,7 +111,11 @@ class PlaneProjector:
             offset = offset-cal.antenna_in_body
         centre = position+attitude.apply(offset)
         ray = attitude.apply(mount.apply(CameraGeometry.ray(pixel+d[:2], cal.intrinsics+d[8:12], cal.distortion, image_domain)))
-        water = self.height+d[18]
+        return centre, ray
+
+    def project(self, pixel, pose, image_domain, delta=None):
+        centre, ray = self.world_ray(pixel, pose, image_domain, delta)
+        water = self.height if delta is None else self.height+delta[18]
         if not np.isfinite(centre).all() or not np.isfinite(ray).all():
             raise Unavailable("nonfinite_projection")
         if centre[2] <= water:

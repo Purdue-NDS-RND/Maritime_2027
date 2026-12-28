@@ -9,6 +9,12 @@ This establishes simulator acceptance; physical-boat performance is unverified.
 See [recorded results](#recorded-simulator-results) below and
 [boat execution](boat_execution.md) for interfaces and fault behavior.
 
+Later simulated surveys recovered all 23 buoy targets on overlapping Iris
+strips. Slalom exit reversals and harsh-water Gate settling failures remained
+possible even when the controller reported completion. These trials used
+an earlier marker layout. Physical mapping accuracy remains unverified.
+Drone track reports are limited to offline review.
+
 Armed Loiter uploads and flight modes (2026-11-10, feature branch): the header
 now provides a Rover mode dropdown and explicit Set mode, with actual mode and
 heartbeat-confirmed operation results. Upload/readback and explicit Start accept

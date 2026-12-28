@@ -19,6 +19,8 @@ SIMULATION = Path(__file__).resolve().parents[2]/"simulation"
 def test_all_iris_ground_targets_round_trip_through_pipeline(tmp_path):
     summary = run(SIMULATION, tmp_path)
     assert summary["observed_targets"] == summary["known_targets"] == 23
+    assert summary["final_map"]["unique"] == summary["final_map"]["final_m"]["n"] == 23
+    assert summary["final_map"]["pair_error_m"]["n"] == 253
     assert summary["accepted_observations"] == summary["injected_detections"] > 23
     assert summary["horizontal_error_m"]["max"] < 1e-6
     assert not summary["replay_errors"]
@@ -97,3 +99,20 @@ def test_collector_uses_sim_headers_and_waits_for_final_pose(monkeypatch, tmp_pa
     assert [f["sim_ns"] for f in capture["frames"]] == [1_000_000_005, 1_000_000_015]
     assert capture["poses"][-1]["sim_ns"] == 1_000_000_020
     assert unsubscribed == [recorder.IMAGE_TOPIC, recorder.POSE_TOPIC]
+
+
+def test_rendered_survey_excludes_takeoff_and_uses_reassigned_buoy(tmp_path, monkeypatch):
+    from perception_synthetic.rendered import recorded_session
+
+    monkeypatch.chdir(SIMULATION.parent)
+    corners = [[10, 10], [20, 10], [20, 20], [10, 20]]
+    frame = dict(sim_ns=75_000_000, shape=[960, 1280, 3],
+                 tags={str(i): corners for i in (0, 1, 2, 24, 27)})
+    (tmp_path / "images.jsonl").write_text(json.dumps(frame) + "\n")
+    with (tmp_path / "telemetry.jsonl").open("w") as stream:
+        for stamp in (50, 100, 150):
+            for row in [dict(mavpackettype="ATTITUDE", yaw=0, pitch=0, roll=0),
+                        dict(mavpackettype="LOCAL_POSITION_NED", x=0, y=0, z=-5)]:
+                stream.write(json.dumps(dict(row, time_boot_ms=stamp)) + "\n")
+    labels = recorded_session(tmp_path, tmp_path / "session")
+    assert sorted(labels.values()) == [2, 27]
