@@ -1,0 +1,147 @@
+openapi: 3.1.0
+info:
+  title: Maritime drone survey gateway
+  version: 1.0.0
+  description: Recording and report transport only. This API has no aircraft or boat motion authority.
+servers:
+  - url: https://maritime-drone:8092/v1
+  - url: http://127.0.0.1:8092/v1
+security:
+  - bearer: []
+paths:
+  /status:
+    get:
+      operationId: getSurveyStatus
+      responses:
+        '200':
+          description: Current recording state and up to 16 pending transfers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run_id, survey_id, phase, revision, profile, record_sensors, pending]
+                properties:
+                  run_id: {type: string}
+                  survey_id: {type: string, description: Empty while idle}
+                  phase: {$ref: '#/components/schemas/Phase'}
+                  revision: {type: integer, minimum: 0}
+                  profile: {$ref: '#/components/schemas/Profile'}
+                  record_sensors: {type: boolean}
+                  bag_available: {type: boolean}
+                  bag_running: {type: boolean}
+                  preview_allowed: {type: boolean}
+                  fault: {type: [string, 'null']}
+                  dropped: {type: integer}
+                  free_bytes: {type: integer}
+                  pending: {type: array, items: {$ref: '#/components/schemas/Transfer'}}
+        default: {$ref: '#/components/responses/Error'}
+  /commands:
+    post:
+      operationId: submitSurveyCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Command'}
+            example: {action: start, request_id: example-001, run_id: 20261230T010203Z_a82f, survey_id: synthetic_analytic, profile: competition, record_sensors: false}
+      responses:
+        '200':
+          description: Applied command or its original receipt on an identical retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request, phase, revision, at]
+                properties:
+                  request: {$ref: '#/components/schemas/Command'}
+                  phase: {$ref: '#/components/schemas/Phase'}
+                  revision: {type: integer}
+                  at: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /reports:
+    get:
+      operationId: listFinalReports
+      responses:
+        '200':
+          description: Final reports including already acknowledged transfers
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Transfer'}}
+        default: {$ref: '#/components/responses/Error'}
+  /reports/{transfer_id}:
+    get:
+      operationId: downloadFinalReport
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Hash'}
+      responses:
+        '200':
+          description: Gzip file containing a UTF-8 maritime.track_report v1 document. Verify size and SHA-256 after decompression.
+          content:
+            application/gzip:
+              schema: {type: string, format: binary}
+        default: {$ref: '#/components/responses/Error'}
+  /ack:
+    post:
+      operationId: acknowledgeDurableReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Transfer'}
+      responses:
+        '200':
+          description: Transfer with stable ack_at timestamp
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transfer'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: '401 unauthenticated, 404 unknown endpoint, 409 invalid or conflicting request, 413 invalid length, 503 storage failure'
+      content:
+        application/json:
+          schema: {type: object, required: [error], properties: {error: {type: string}}}
+  schemas:
+    Phase: {type: string, enum: [idle, collecting, complete, cancelled]}
+    Profile: {type: string, enum: [competition, debug]}
+    ID: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$'}
+    Hash: {type: string, pattern: '^[a-f0-9]{64}$'}
+    Command:
+      type: object
+      additionalProperties: false
+      required: [action, request_id, run_id, survey_id]
+      properties:
+        action: {type: string, enum: [start, configure, finish, cancel]}
+        request_id: {$ref: '#/components/schemas/ID'}
+        run_id: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'}
+        survey_id: {$ref: '#/components/schemas/ID'}
+        profile: {$ref: '#/components/schemas/Profile'}
+        record_sensors: {type: boolean, description: Allowed at start only}
+        expected_revision: {type: integer, minimum: 1, description: Optional finish precondition}
+      allOf:
+        - if: {properties: {action: {const: configure}}}
+          then: {required: [profile]}
+        - if: {properties: {action: {enum: [finish, cancel]}}}
+          then: {properties: {profile: false}}
+        - if: {properties: {action: {const: start}}}
+          else: {properties: {record_sensors: false}}
+        - if: {properties: {action: {const: finish}}}
+          else: {properties: {expected_revision: false}}
+    Transfer:
+      type: object
+      required: [transfer_id, run_id, survey_id, revision, size, sha256, finished_at]
+      properties:
+        transfer_id: {$ref: '#/components/schemas/Hash'}
+        run_id: {type: string, maxLength: 64}
+        survey_id: {$ref: '#/components/schemas/ID'}
+        revision: {type: integer, minimum: 1}
+        size: {type: integer, minimum: 1, maximum: 8388608}
+        sha256: {$ref: '#/components/schemas/Hash'}
+        finished_at: {type: string, format: date-time}
+        ack_at: {type: string, format: date-time}

@@ -1,5 +1,7 @@
 # Drone sensing and perception
 
+See [Survey link v1](../docs/survey_link.md) for the optional gateway, local inputs and field configuration. Launch it from the repository root.
+
 The portable core implements a source-independent pixel/state -> ENU observation
 -> correlated uncertainty -> physical-instance tracking -> WGS84 JSON pipeline, with
 seeded synthetic survey generation, withheld evaluation and deterministic recording/replay.

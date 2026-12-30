@@ -1,0 +1,10 @@
+services:
+  gcs:
+    environment:
+      MARITIME_DRONE_URL: ${MARITIME_DRONE_URL:?Set the authenticated drone origin}
+      MARITIME_RUNS: /runs
+      MARITIME_TOKEN_FILE: /link/token
+      MARITIME_CA: /link/ca.pem
+    volumes:
+      - ../../log/runs:/runs
+      - ${MARITIME_LINK_CONFIG:?Set absolute path to token and ca.pem}:/link:ro

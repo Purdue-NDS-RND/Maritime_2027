@@ -1,11 +1,14 @@
 # Maritime sensing and perception: working context
 
-Last updated: 2026-12-27. Owner: Samuel Yoon, Sensing and Perception Lead.
+Last updated: 2026-12-30. Owner: Samuel Yoon, Sensing and Perception Lead.
 Status: the portable pixel/state-to-GPS core, deterministic synthetic survey and observed
 camera/MAVROS source bindings are implemented on `feature/cv-raycast`. The user's actual
 Jetson/ROS camera/FCU bag is verified recording evidence. Full raw-source normalization,
 Docker deployment, sustained performance and physical accuracy remain open.
 [README.md](README.md) contains exact setup/demo/test commands.
+The [survey link](../docs/survey_link.md) implements SP-24 transport and provisional
+SP-35 rates. Desktop ROS 2, TLS and synthetic report delivery have local evidence.
+Router, Jetson and field trials remain open.
 
 The [v2 simulation work](../REVISIONS.md#v2-validation) adds final-track
 scoring, a rendered ground-tag replay, delivery checks, conflict retention,

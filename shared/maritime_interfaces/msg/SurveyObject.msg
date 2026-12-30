@@ -1,0 +1,12 @@
+string<=64 id
+string<=64 class_id
+float64 latitude_deg
+float64 longitude_deg
+float64 semi_major_m
+float64 semi_minor_m
+bool has_angle
+float64 angle_ccw_from_east_rad
+uint32 observation_count
+string<=32 last_observed_at
+string<=16 estimate_status
+string<=16 association_status

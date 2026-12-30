@@ -1,5 +1,7 @@
 # Course GCS
 
+Enable [Survey link v1](../docs/survey_link.md) to use **Map → Drone survey**, the separate live layer and the verified report inbox. Default boat-only planning remains available.
+
 The main workflow is **Map → Configure → Build run → Review & execute**. A single task is a
 one-card run. Configure has a dedicated workspace with an optional map preview. Build run
 keeps a large map beside the selected task editor and a compact ordered task

@@ -9,3 +9,7 @@ gcs/frontend/dist
 **/*.pyc
 gcs/*.env
 boat/*.env
+
+log/runs
+.venv-link
+.venv-link-ros

@@ -1,6 +1,6 @@
 # Sensing and perception tasks
 
-Last updated: 2026-12-27. Status: portable processing and observed hardware source bindings
+Last updated: 2026-12-30. Status: portable processing and observed hardware source bindings
 are implemented; the user's real Jetson/ROS recording is verified. Full raw-source
 normalization, Docker deployment, sustained runtime and physical acceptance remain open.
 Owners below identify responsibility areas, not assigned teammates. Numerical acceptance
@@ -131,7 +131,8 @@ SP-18 uses SP-06/SP-09 and can initially replay images rather than fly.
   and provenance, and invalidate route approval when relevant map edits occur.
   Validate format and UI behavior; permissive validation alone is insufficient.
 - [ ] SP-24: Implement map transfer/retry/acknowledgement for the selected radio/network.
-  Start with local file import, then measured real link. No transport is selected here.
+  [Survey link v1](../docs/survey_link.md) implements typed ROS 2 previews and authenticated
+  HTTPS transfer. Loopback tests pass. Verify on the actual router before closing this task.
   Acceptance: duplicate, partial, out-of-order and stale revisions cannot replace a newer
   survey silently; confirmed receipt and survey identity are visible.
 - [ ] SP-25: Run held-out complete survey -> review -> route -> boat integration trials.
@@ -148,6 +149,7 @@ transport or change the approved boat workflow. See [the design](../docs/uncerta
 
 - [ ] SP-35: Agree live report rate, latency, state epoch, maximum age, required probability
   level and whether operation is survey-only or concurrent with boat execution.
+  Preview defaults are 1 Hz in competition and 2 Hz in debug. These remain provisional until field measurements.
   Acceptance: documented target and scope; continuous flights/replanning are not assumed.
 - [ ] SP-36: Implement per-observation covariance with position/attitude, pixel/reference,
   water-height, timing and calibration terms, plus a defensible shared-bias treatment.

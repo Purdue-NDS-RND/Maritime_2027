@@ -1,5 +1,7 @@
 # Shared library
 
+The [survey link](../docs/survey_link.md) uses the common recording and transport helpers in `link/` and ROS types in `maritime_interfaces/`. Vehicle processes own the nodes.
+
 `geometry.py` implements the small-course geographic projection and planar
 geometry. Gazebo +X is east, +Y north for the pinned bridge. The projection
 matches ArduPilot's mean-latitude longitude scaling; it is intentionally

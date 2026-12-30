@@ -1,5 +1,7 @@
 # Boat
 
+The optional [boat publisher interface](../docs/survey_link.md#boat-and-team-extensions) lets the boat team define diagnostics independently of the command worker.
+
 The first boat application executes a supplied GPS mission through ArduPilot.
 One ROS 2 Jazzy node owns a direct `pymavlink` connection inside a separate
 container. ArduPilot controls motion. Cameras, simulator truth, MAVROS, Nav2,

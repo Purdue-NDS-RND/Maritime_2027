@@ -18,6 +18,7 @@ from fastapi import FastAPI, HTTPException, Request as IncomingRequest
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
+from . import drone_link
 from .sessions import SessionWorkspace, return_inputs
 from .planner import generate
 from .course_setup import prepare_task
@@ -58,12 +59,15 @@ async def lifespan(app):
     manager.start()
     app.state.telemetry = manager.reader
     try:
+        drone_link.start()
         yield
     finally:
+        drone_link.close()
         manager.stop()
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(drone_link.router)
 
 
 @app.middleware('http')

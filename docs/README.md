@@ -1,5 +1,6 @@
 # Project documentation
 
+- [Survey link API](survey_link.md) and [OpenAPI contract](survey_link.openapi.yaml) for drone recording, ROS 2, GCS review and optional boat telemetry.
 - [System design](design.md): workflow, application boundaries and open decisions.
 - [Milestone 1](milestone1.md): scope, acceptance criteria, reproduction settings,
   measured simulator results and evidence locations. Selected simulator acceptance

@@ -1,8 +1,8 @@
 # Perception JSON contract and GCS integration
 
-Last updated: 2026-11-04. Status: a standalone track-report JSON Schema and encoder are
-implemented. GCS integration, survey completeness/review semantics and transport remain
-proposals. Earlier illustrative fixtures below are design history, not current valid reports.
+The [survey link](survey_link.md) delivers the implemented v1 report to the GCS for review.
+Field qualification and survey completeness remain open. The illustrative fixtures
+below are historical proposals. Use the linked schema for current data.
 
 ## Implemented file/report contract
 
@@ -47,7 +47,7 @@ The optional ROS replay node publishes this exact JSON on std_msgs/String. Typed
 Odometry/Detection2D conversions exist but a live subscription/health/clock bridge is
 not implemented. Odometry covariance requires a verified total/shared decomposition;
 unknown/all-zero totals are rejected. Real YOLO box centres default to an unvalidated
-reference policy. No GCS validator/importer or radio endpoint has been changed.
+reference policy.
 
 ## Three different products
 
@@ -317,13 +317,8 @@ inconsistent origins, invalid covariance shape/symmetry/positive semidefinitenes
 inconsistent derived coordinates. Define tolerances and schema evolution explicitly.
 A 2x2 EN covariance matrix has axis order [east,north], with units m^2.
 
-The first delivery can be a complete JSON file. Subsequent radio/network transport needs
-message/map ID, byte completeness/integrity, revision handling, retry/deduplication,
-acknowledgement and explicit failure status. Receiving bytes is not map acceptance or
-route approval. Do not assume an MAVLink telemetry radio automatically transports this
-payload or the boat HTTP API. Measure actual link throughput and interruptions.
-
-Preview images may transfer separately by evidence ID and checksum; the map must state
-when an image is unavailable. No transport library, port or endpoint is selected here.
-
-
+Manual file import and the [survey inbox](survey_link.md) both use the GCS report
+validator. The inbox verifies transfer identity, revision, size and checksum before
+acknowledgement. Only operator selection loads the received map into a planner
+session. Compact ROS previews never carry mission authority. Test real link
+throughput and interruptions independently of simulator and desktop results.

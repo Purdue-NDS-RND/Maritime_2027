@@ -78,8 +78,9 @@ are not prerequisites.
 
 The drone sends its map to the GCS. The GCS sends the prepared mission to the
 boat. Both vehicles report status. No initial direct boat-to-drone link is
-required. Development delivery/acknowledgement now uses the boat HTTP operation API;
-physical vehicle formats and network transport remain open.
+required. The optional [survey link](survey_link.md) uses ROS 2 previews and
+HTTPS recording controls and report retrieval. The boat retains its separate
+HTTP operation API. Physical links still need verification.
 
 `boat/`, `drone/`, `gcs/` and `simulation/` are independently runnable application
 areas with application-level containers. Multiple ROS 2 nodes may share a
@@ -149,7 +150,7 @@ assigns colors/course roles at the GCS. See [sensing context](../drone/LLM.md),
 The 2026-11-04 portable milestone now implements pixel/state geolocation, correlated
 uncertainty, static object identities and WGS84 reports on deterministic synthetic input.
 See drone/README.md for runnable commands. Real sensor/ROS/Jetson integration and physical
-accuracy remain unverified; these reports are not yet consumed by the GCS importer.
+accuracy remain unverified. The GCS accepts v1 reports for review only.
 Boat camera support for later missions
 remains separate; exact ZED model and two-camera compatibility are unresolved.
 A homemade gimbal is not assumed to improve geolocation accuracy.

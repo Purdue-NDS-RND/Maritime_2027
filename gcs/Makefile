@@ -1,12 +1,13 @@
 .DEFAULT_GOAL := validate
 ENV_FILE ?=
 SERIAL ?= 0
-COMPOSE = docker compose $(if $(ENV_FILE),--env-file "$(ENV_FILE)") -f container/compose.yaml $(if $(filter 1,$(SERIAL)),-f container/compose.serial.yaml)
+COMPOSE = docker compose $(if $(ENV_FILE),--env-file "$(ENV_FILE)") -f container/compose.yaml $(if $(filter 1,$(SERIAL)),-f container/compose.serial.yaml) $(if $(filter 1,$(DRONE)),-f container/compose.drone.yaml)
 .PHONY: build run down validate test
 build:
 	../scripts/with-build-provenance.sh $(COMPOSE) build
 run:
 	mkdir -p ../simulation/logs/gcs
+	$(if $(filter 1,$(DRONE)),mkdir -p ../log/runs)
 	HOST_UID=$$(id -u) HOST_GID=$$(id -g) GCS_SERIAL_GID=$${GCS_SERIAL_GID:-$$(getent group dialout | cut -d: -f3)} $(COMPOSE) up --no-build --pull never
 down:
 	$(COMPOSE) down

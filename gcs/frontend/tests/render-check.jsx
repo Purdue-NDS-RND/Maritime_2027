@@ -113,3 +113,11 @@ assert.doesNotMatch(reviewHtml.split('Task diagnostics')[0],/internal-gate-id|in
 const unrelatedMission=renderToStaticMarkup(<Planner {...props} step={4} draft={reviewDraft} status={{mission_id:'older-run',current_item:99,detail:'old mission failure'}}/>);
 assert.doesNotMatch(unrelatedMission,/old mission failure|actual waypoint <!-- -->99/);
 assert.match(unrelatedMission,/actual waypoint .*—/);
+
+import {ellipsePoints} from '../src/DroneSurvey.jsx';
+const ellipse=ellipsePoints({latitude_deg:0,longitude_deg:0,semi_major_m:5,semi_minor_m:1,angle_ccw_from_east_rad:Math.PI/2});
+assert.equal(ellipse.length,48);
+assert.ok(ellipse[0][0]>0.00004&&Math.abs(ellipse[0][1])<1e-12);
+assert.ok(ellipse[12][1]<0);
+assert.match(renderToStaticMarkup(<Planner {...props} step={1} surveyPanel={<div>Survey inbox</div>}/>),/Survey inbox/);
+assert.doesNotMatch(renderToStaticMarkup(<Planner {...props} step={3} surveyPanel={<div>Survey inbox</div>}/>),/Survey inbox/);

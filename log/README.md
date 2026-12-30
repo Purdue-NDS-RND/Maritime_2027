@@ -1,5 +1,7 @@
 # MAVROS IMU recording and perception integration
 
+For timestamped `log/runs/<run_id>/<device>/` sessions, see [recording layout and verification](../docs/survey_link.md#storage-and-verification). This directory also contains the legacy IMU compatibility imports.
+
 The five IMU commits `22dc30e` through `e2e25fe` added a useful formatter/listener/output
 split, but the original CSV dropped quaternion, frame, covariance and exact timestamps.
 It also treated unreported ROS measurements as valid and referenced absent startup scripts.
