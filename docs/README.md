@@ -52,3 +52,15 @@ claimed at that checkpoint. Evidence: `simulation/logs/revamp-final-validate.log
 and `revamp-verify-rgbd*.log`. Later milestone results supersede that checkpoint;
 drone remains a scaffold. Removed migration reports remain in Git history.
 
+
+## Historical assignments and research prompts
+
+These documents preserve the original task descriptions. Branch names, local
+paths and permissions in them applied to those assignments only.
+
+- [Drone geolocation research](prompts/Maritime-geolocation-research-prompt.md)
+- [Multi-view triangulation and survey validation](prompts/Maritime-triangulation-v3-prompt.md)
+- [Dynamic end-to-end survey and navigation](prompts/Assignment_D.md)
+
+The current [raycasting review](../REVISIONS.md) includes the later survey results.
+The original December 25 review is available with `git show a62a217:REVISIONS.md`.
